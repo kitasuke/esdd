@@ -301,6 +301,14 @@ decision.
 In one trial, a team's design was two months older than the PRD and differed from it in eight places:
 five the PRD had decided, two it already asked about, and one an assumption.
 
+**A sister feature's design.** When the PRD names a sister feature that shares a mechanism with
+this one, or says the two take data in the same way, read that feature's design doc before writing.
+Start from the parts it already decided (how an organization is resolved, where files are placed,
+the names of settings, processing only the records not yet handled) and reuse them. A part this
+design builds differently says why, among the alternatives. In one trial, the PRD said the fetch
+mechanism was shared with a sister integration; the draft did not read that integration's design
+and invented its own file location and organization lookup, where the team's design reused both.
+
 The design doc stays a document in the team's own template; nothing renders it. What the method
 adds is one section and a few rules:
 
@@ -344,6 +352,11 @@ screen lists only the user's own notes, so it cannot reach that"), so a reviewer
    counted the fixed messages sent through an existing call toward the send history and the
    fixed-versus-free breakdown, but that call only overwrote a timestamp; the team's design wrote
    the fixed messages into the new table as well.
+   A design that finds a record by a value (a person by a license number, a transaction by an
+   external id) lists every place that already stores the value and checks which of them can be
+   searched (an indexed column, or encrypted data that cannot be) before choosing. The same value
+   often lives in more than one component. In one trial, a draft chose an encrypted, unsearchable
+   copy and missed an indexed table elsewhere that the team's design used.
    Check also that a decision this part makes has its own event in the IR. When the IR folds the
    answer into the user's event (`tap_checkout_ok`, `tap_checkout_refused`, both by the customer),
    no row can name the cells this part backs. The split ([usecase-ir.md](usecase-ir.md), "A decision
