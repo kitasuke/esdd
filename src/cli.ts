@@ -211,8 +211,8 @@ function parseArgs(argv: string[]): Args {
     } else if (a === "--design") {
       args.design = argv[++i];
     } else if (a === "--concerns") {
-      const p = argv[++i];
-      if (p) args.concerns.push(p);
+      // every report up to the next option, as the usage shows (--concerns <review.md> [<review.md> ...])
+      while (i + 1 < argv.length && !argv[i + 1]!.startsWith("--")) args.concerns.push(argv[++i]!);
     } else if (a === "--routing") {
       const p = argv[++i];
       if (p) args.routing.push(p);
