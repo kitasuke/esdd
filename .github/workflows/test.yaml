@@ -19,4 +19,33 @@ jobs:
           node-version: 22
           cache: npm
       - run: npm ci
+      - run: npm run typecheck
       - run: npm test
+      - name: check the example IRs
+        run: |
+          for ir in examples/*.usecase.yaml; do
+            echo "::group::$ir"
+            node src/cli.ts "$ir"
+            echo "::endgroup::"
+          done
+          node src/cli.ts examples/order-cancel.usecase.yaml --bindings examples/order-cancel.bindings.yaml --steps examples/order-cancel.steps.yaml
+          node src/cli.ts examples/contact-email.usecase.yaml --bindings examples/contact-email.bindings.yaml
+          node src/cli.ts --prd examples/order-cancel.prd.yaml --profile examples/prd-profile.yaml --render > /dev/null
+      - name: bundle
+        run: |
+          npm run bundle
+          node dist/esdd-check.mjs examples/order-cancel.usecase.yaml
+
+  examples:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd # v6.0.2
+      - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6.5.0
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - run: npx playwright install --with-deps chromium
+      - run: npm run example:integration
+      - run: npm run example:walk
