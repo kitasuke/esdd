@@ -42,7 +42,10 @@ the PRD's loop. Link the finished doc from the PRD (prd-author's step 5).
    that must equal an existing calculation: read every implementation of it (per tenant too), map
    each to the new value, and gate the release on a comparison with real data for each distinct rule. A call
    to another service from inside a request the user has not signed in to: check each downstream
-   permission against that request's identity, not the caller's. A decision this part makes that the
+   permission against that request's identity, not the caller's. A behavior that rests on a thinly
+   documented external API: settle it only after trying it on the provider's test environment with
+   realistic values, keep it an open point for the provider until then, and mask the values an
+   external error message echoes back before logging it. A decision this part makes that the
    IR folds into the user's event: propose the split as a question for the owner; do not reshape the
    IR here ([docs/pdd.md](../../docs/pdd.md#writing-a-design-doc), step 1)
 2. With a doc per part, write an IR item's rows only in the doc of the part that decides its outcome;

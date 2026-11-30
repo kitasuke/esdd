@@ -54,7 +54,10 @@ prd-review passes these. Ask for any that are missing:
    before it, which way it falls when its value cannot be read, and the tests and scripts on the old
    path, when it does not say; one that calls another service from inside a request the user has not
    signed in to is checked for each downstream permission under that request's identity
-   ([docs/pdd.md](../../docs/pdd.md#writing-a-design-doc), steps 1 and 4)
+   ([docs/pdd.md](../../docs/pdd.md#writing-a-design-doc), steps 1 and 4). Behavior that rests on a
+   thinly documented external API is asked about when the design doc does not say it was tried on the
+   provider's test environment; who decides it can be the provider. What the design doc says about
+   existing data (a column is empty, a value is never set) is checked against the code that writes it
 6. Hand back to prd-review: the questions, the statements taken with their locations, how each
    thread was read, the design doc's version and the time of its newest comment
 

@@ -397,6 +397,16 @@ consequence is right, stay with the reviewer.
    as. In one trial, a draft sent the sign-in email through a service that could not read the
    recipient's address for an anonymous request, so every send would have been refused; the team's
    design had covered this from its first version.
+   A behavior that rests on an external API whose documentation is thin (what registering, updating
+   or deleting returns, the length and format a value may take, what sending the same thing twice
+   does, the type of a returned id, which errors exist) is not settled until it has been tried on the
+   provider's test environment with realistic values. Until then it is an open point for the
+   provider, with how to check it (the values to send and the response to look at). An external
+   error message can echo back the values that were sent, so the design masks them before they reach
+   logs and traces. In one trial, both the drafted design doc and the review of the team's earlier
+   version missed a length limit, a phone number format, an undocumented error code, a repeated
+   registration that returns the existing id, and error messages that carry phone and license
+   numbers; the team found all of them on the provider's test environment and changed the design.
    Check also that a decision this part makes has its own event in the IR. When the IR folds the
    answer into the user's event (`tap_checkout_ok`, `tap_checkout_refused`, both by the customer),
    no row can name the cells this part backs. The split ([usecase-ir.md](usecase-ir.md), "A decision
