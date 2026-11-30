@@ -340,12 +340,18 @@ function runPrd(args: Args, framePath: string): void {
   const profile = mergeProfile(args.profile ? parseYaml(readOrExit(args.profile)) : undefined);
   // the design docs that are local files are read for their open points; a link to a page is not
   const designDocs: LinkedDesignDoc[] = [];
+  const unreadable: Finding[] = [];
   for (const d of frame.design_docs ?? []) {
     if (/^[a-z][a-z0-9+.-]*:/i.test(d.spec)) continue;
     const file = [resolve(dir, d.spec), resolveInput(d.spec)].find((f) => existsSync(f));
-    if (file) designDocs.push({ spec: d.spec, doc: parseDesignDoc(readFileSync(file, "utf8")) });
+    // a local design doc that is gone (deleted, renamed) would otherwise skip its open point checks silently
+    if (!file) {
+      unreadable.push({ level: "error", check: "prd-design-docs", message: `design_docs: ${d.spec} is a local path but no file is there. Fix the path, or link the published doc` });
+      continue;
+    }
+    designDocs.push({ spec: d.spec, doc: parseDesignDoc(readFileSync(file, "utf8")) });
   }
-  const prdFindings = [...checkPrd(frame, linked.map((l) => l.model), designDocs), ...checkProfile(frame, profile)];
+  const prdFindings = [...unreadable, ...checkPrd(frame, linked.map((l) => l.model), designDocs), ...checkProfile(frame, profile)];
   // an approved PRD stands on approved IRs: each linked IR passes the approval check (docs/approval.md)
   if (frame.status === "approved") {
     for (const l of linked) prdFindings.push(...checkApproved(l.model, resolve(dir, l.file)).map((f) => ({ ...f, message: `${l.file}: ${f.message}` })));
