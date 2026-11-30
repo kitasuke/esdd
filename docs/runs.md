@@ -288,3 +288,31 @@ after every few rule changes and before the rules are used on a real run. The se
 that earlier passes still pass, not that a new rule works. It holds the answers, so it is
 never copied into a trial. Its trials keep the examples taken from their own tickets: those
 examples are part of the rules being checked.
+
+The same holds for the skills that write and review specs and design docs. Their trials have
+answers too: the team's own design doc for an author trial, and for a review of an earlier version,
+the changes the team made to it during implementation. Earlier review findings that are still
+right count as answers to keep. Count, per trial, how many pass conditions the output meets, and
+look for the cause of any that dropped in the rule changes since the last run.
+
+## Changing the method
+
+Every trial finds a miss, and the easy fix is a sentence in a rule. Sentences added one trial at a
+time pile up: each one fits the last miss, the next trial misses something else, and a longer rule
+gets less attention per line. Fix a miss with the first of these that works:
+
+1. **A check.** When a program can tell from the method's files (the IR, the PRD frame, a design
+   doc's Markdown, a ledger, test sources) whether the rule was followed, add the check and its
+   test, and name the check where the rule is stated
+2. **A required table, and a check that it is there.** When the rule needs judgment, ask for its
+   evidence in a fixed shape instead (one row per external call with the date it was tried and the
+   response seen, one row per implementation a value must match). A check cannot judge the rows,
+   but it can refuse a document without them, which is what stops the step being skipped
+3. **One line on a checklist.** Keep the rule to a line; the trial that found it goes to the trials
+   record, not into the rule's text. A rule's text that carries a trial's own answer also makes
+   that trial useless in a regression set
+
+Then rerun the regression sets and keep a rule only while it moves a count. A commit that adds rule
+text without changing any check says which it is: `Check: <check>` when an existing check already
+enforces it, or `No-check: <why>`. This repository's Claude Code hook (`.claude/hooks`) blocks a
+commit that adds such text with neither.
