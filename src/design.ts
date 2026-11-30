@@ -27,6 +27,8 @@ export interface DesignDocLabels {
   noPlace: string[];
   /** Pattern of an open point id (a regular expression source), so other ids in parentheses are not taken for one */
   openPointId: string;
+  /** Words in the "who decides" column that mean the implementation team, whose points stay out of the PRD */
+  implementationDeciders: string[];
 }
 
 export const DEFAULT_DESIGN_LABELS: DesignDocLabels = {
@@ -38,6 +40,7 @@ export const DEFAULT_DESIGN_LABELS: DesignDocLabels = {
   proposed: ["proposed:"],
   noPlace: ["none yet", "none"],
   openPointId: "[A-Z]{1,2}\\d+",
+  implementationDeciders: ["implementation team"],
 };
 
 export interface BehaviorRow {
@@ -61,7 +64,7 @@ export interface DesignDoc {
   rest: string;
 }
 
-function labels(): DesignDocLabels {
+export function labels(): DesignDocLabels {
   return { ...DEFAULT_DESIGN_LABELS, ...config().designDoc };
 }
 

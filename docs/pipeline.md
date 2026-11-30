@@ -388,7 +388,7 @@ note tier below, which decides how a question is handled.
   every IR of one spec or PRD. An assumption used by two IRs keeps one id and is declared in each
   IR that carries its marker, with the same question, proposal and basis (the assumptions check
   wants the declaration next to the marker); the question list shows it once, so the owner
-  reviews one decision, not one per IR
+  reviews one decision, not one per IR. `--prd` checks that the declarations agree (`prd-assumptions`)
 - **Don't duplicate the owner's own list.** If the spec already lists an item as an open
   decision, reference it and name the cell it fills instead of raising a new question
 

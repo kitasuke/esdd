@@ -2,6 +2,7 @@ import { afterEach, describe, expect, it } from "vitest";
 import { configure } from "./config.ts";
 import { parseIR } from "./parse.ts";
 import { checkPrd, checkProfile, DEFAULT_PROFILE, mergeProfile, parsePrd, renderPrd, renderQuestions } from "./prd.ts";
+import { parseDesignDoc } from "./design.ts";
 import type { Model } from "./types.ts";
 
 function model(source: string): Model {
@@ -68,6 +69,48 @@ describe("parsePrd", () => {
     expect(findings.map((f) => f.message)).toEqual([
       "goals[0]: metric is required (write TBD if it is not decided yet)",
       "non_goals is required (write [] when nothing is left out on purpose)",
+    ]);
+  });
+});
+
+describe("checkPrd: rules that were prose", () => {
+  it("asks a frame question for a proposal", () => {
+    const asked = frame(`${FRAME}questions:\n  - { id: Q1, question: "Who may cancel?" }\n`);
+    expect(checkPrd(asked, []).filter((f) => f.check === "prd-questions").map((f) => f.message)).toContain(
+      "Q1: no proposal. Give the owner an answer to accept or change",
+    );
+  });
+
+  it("warns about a user who acts in no usecase", () => {
+    const extra = frame(FRAME.replace("users:\n", "users:\n  - { id: auditor, description: reads the log }\n"));
+    expect(checkPrd(extra, [model(IR)]).filter((f) => f.message.startsWith("users:")).map((f) => f.message)).toEqual([
+      "users: auditor acts in no usecase. Add what they do, or remove them",
+    ]);
+  });
+
+  it("refuses one assumption id declared differently in two IRs", () => {
+    const withAssumption = (usecase: string, proposal: string) =>
+      model(
+        `${IR.replace("UC-TEST-001", usecase)}assumptions:\n  - { id: W1, question: what is shown, proposal: ${proposal}, basis: the spec }\n`,
+      );
+    const findings = checkPrd(frame(), [withAssumption("UC-TEST-001", "Done"), withAssumption("UC-TEST-002", "Finished")]);
+    expect(findings.filter((f) => f.check === "prd-assumptions").map((f) => f.message)).toEqual([
+      "W1 is declared differently in UC-TEST-001 and UC-TEST-002 (proposal). One id is one decision: declare it the same in each IR",
+    ]);
+    expect(checkPrd(frame(), [withAssumption("UC-TEST-001", "Done"), withAssumption("UC-TEST-002", "Done")]).some((f) => f.check === "prd-assumptions")).toBe(false);
+  });
+
+  it("refuses an open point id two design docs define, and an implementation team point in the frame's questions", () => {
+    const points = (rows: string) =>
+      parseDesignDoc(`## Open points\n\n| Id | Question | Proposal | Who decides |\n| --- | --- | --- | --- |\n${rows}\n`);
+    const asked = frame(`${FRAME}questions:\n  - { id: O2, question: "a double press?", proposal: no }\n`);
+    const findings = checkPrd(asked, [], [
+      { spec: "api.md", doc: points("| O1 | q | p | PRD owner |\n| O2 | q | p | implementation team |") },
+      { spec: "app.md", doc: points("| O1 | q | p | PRD owner |") },
+    ]);
+    expect(findings.filter((f) => f.check === "prd-design-docs").map((f) => f.message)).toEqual([
+      "questions: O2 is decided by the implementation team (api.md), so it stays in the design doc's open points, not in the PRD",
+      "O1 is an open point in both api.md and app.md. Ids are unique across the design docs of one PRD",
     ]);
   });
 });

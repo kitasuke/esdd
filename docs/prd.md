@@ -66,21 +66,28 @@ The frame and every IR it links are checked together:
 | --- | --- |
 | prd-structure | the fields above; every goal has a metric; `non_goals` is written |
 | prd-pending | `TBD` / `TODO` / `FIXME` / `UNRESOLVED` left in the frame (warn) |
-| prd-actors | every actor in the IRs' events is one of `users` (warn): a PRD that never says who an actor is leaves the reader guessing |
+| prd-actors | every actor in the IRs' events is one of `users`, and every user acts in some usecase (warn): a PRD that never says who an actor is leaves the reader guessing, and a user who does nothing is a missing event or not a user |
 | prd-usecases | no usecase linked twice |
-| prd-questions | a question in `questions` is still open (warn) |
-| prd-design-docs | a design doc a linked IR lists in `source.sources` is not in `design_docs`, or one in `design_docs` is in no IR's `source.sources` (warn). Compared by `spec` as written; the rendered PRD shows that link as it is, so a local path resolves from where the PRD is read only once the design doc is published and the link replaced. An entry counts as a design doc when the frame lists it or its `label` starts with "design doc" (a project sets other words in its config's `designDocLabels`). The first case is a design doc a later review will not find from the PRD; the second, one not read into the IRs yet, or one that neither backs nor adds any IR item and can go |
+| prd-questions | a question in `questions` is still open, or has no proposal (warn) |
+| prd-assumptions | an assumption id declared in two IRs with a different question, proposal or basis: one id is one decision ([pipeline.md](pipeline.md#questions-and-severity), "Keep question ids stable") |
+| prd-design-docs | a design doc a linked IR lists in `source.sources` is not in `design_docs`, or one in `design_docs` is in no IR's `source.sources` (warn). Compared by `spec` as written; the rendered PRD shows that link as it is, so a local path resolves from where the PRD is read only once the design doc is published and the link replaced. An entry counts as a design doc when the frame lists it or its `label` starts with "design doc" (a project sets other words in its config's `designDocLabels`). The first case is a design doc a later review will not find from the PRD; the second, one not read into the IRs yet, or one that neither backs nor adds any IR item and can go. Design docs that are local files are also read for their open points: an id two of them define, or an implementation team's point in `questions` (it stays in its design doc), is an error ([pdd.md](pdd.md#writing-a-design-doc), steps 5 and 6) |
 | prd-sections | a section the profile marks `required` is missing, or a frame section the profile does not place (warn) |
 | the IR checks | everything in [usecase-ir.md](usecase-ir.md), per linked IR |
 
-With `status: approved`, every warn becomes an error: an approved PRD has no open question left.
-`--approved` additionally requires `status: approved`, for frames committed as approved (in CI, say).
+With `status: approved`, every warn becomes an error: an approved PRD has no open question left, and
+each linked IR gets the approval check ([approval.md](approval.md)), since an approved PRD stands on
+approved IRs. `--approved` additionally requires `status: approved`, for frames committed as approved
+(in CI, say).
 
 ## The rendered PRD
 
 ```bash
 npm run check -- --prd <frame.prd.yaml> [--profile <profile.yaml>] --render
+npm run check -- --prd <frame.prd.yaml> [--profile <profile.yaml>] --rendered <prd.md>
 ```
+
+`--rendered` checks a committed rendered PRD against a fresh render (`prd-rendered`): the document is
+never edited by hand, so any difference is an edit to move into the frame or the IRs.
 
 - **Requirements** are written one per transition declaration, in the EARS style
   (*While \<state\>, when \<actor\> does \<event\>, the system shall …*), with the transition's
@@ -191,7 +198,7 @@ assumption — never filled in silently.
      the same operation twice, empty input. A failure of an action belongs to the actor of that
      action, and the same operation twice is a rule
      ([usecase-ir.md](usecase-ir.md#states-mode))
-   - a user in `users` who acts in no usecase, and for each actor, what it can do in each state
+   - a user in `users` who acts in no usecase (`prd-actors` warns), and for each actor, what it can do in each state
    - outcomes the owner gave as internal behavior ("it is saved"): what does the user see?
    - displayed text left abstract ("an error is shown"): the text itself
    - a `non_goals` entry that a usecase's behavior contradicts
@@ -244,6 +251,6 @@ assumption — never filled in silently.
    assumption with the code as its basis ([pipeline.md](pipeline.md#input-modes--who-answers-the-questions),
    mode B: no code-derived fact enters the IR silently)
 7. **Render** and share the document for review. Comments on it are answers: fold them into the
-   frame or the IRs and render again — never edit the rendered document by hand
+   frame or the IRs and render again — never edit the rendered document by hand (`--rendered` checks it)
 8. **Approve** the IRs ([approval.md](approval.md)) and set `status: approved`; the `--prd` check
    then refuses any open question
