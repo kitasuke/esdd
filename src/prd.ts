@@ -20,6 +20,7 @@ import {
   unreachableStates,
 } from "./checks.ts";
 import { config } from "./config.ts";
+import { type DesignDoc, labels as designLabels } from "./design.ts";
 import { nonEmptyString, outcomeTexts, pendingMarkerIds, pendingMarkerParts, RACE_WINNER_FIRST } from "./text.ts";
 import { type Cell, type EventDef, type Finding, type Model, type OutcomeItem, type RaceDef, cellKey } from "./types.ts";
 
@@ -205,7 +206,13 @@ export function framePending(frame: PrdFrame): FramePending[] {
 }
 
 /** Checks that need the frame and its IRs together */
-export function checkPrd(frame: PrdFrame, models: Model[]): Finding[] {
+/** A design doc of the PRD that could be read (a local file), parsed for its open points */
+export interface LinkedDesignDoc {
+  spec: string;
+  doc: DesignDoc;
+}
+
+export function checkPrd(frame: PrdFrame, models: Model[], designDocs: LinkedDesignDoc[] = []): Finding[] {
   const findings: Finding[] = [];
   const warn = (check: string, message: string) => findings.push({ level: "warn", check, message });
 
@@ -215,9 +222,21 @@ export function checkPrd(frame: PrdFrame, models: Model[]): Finding[] {
 
   for (const q of frame.questions ?? []) {
     warn("prd-questions", `an open question remains: ${q.id ? `${q.id}: ` : ""}${q.question}. Ask the PRD owner`);
+    // each question carries one proposed answer the owner can accept as is (docs/pipeline.md "Questions and severity")
+    if (!nonEmptyString(q.proposal)) warn("prd-questions", `${q.id ?? q.question}: no proposal. Give the owner an answer to accept or change`);
   }
 
   findings.push(...checkDesignDocs(frame, models));
+  findings.push(...checkSharedAssumptions(models));
+  findings.push(...checkOpenPointIds(frame, designDocs));
+
+  // a user who acts in no usecase: either an event is missing or the user is not one (docs/prd.md, step 4)
+  const actors = new Set(models.flatMap((m) => [...m.events.values()].map((e) => e.actor)));
+  if (models.some((m) => m.hasStateMachine)) {
+    for (const u of frame.users) {
+      if (!actors.has(u.id)) warn("prd-actors", `users: ${u.id} acts in no usecase. Add what they do, or remove them`);
+    }
+  }
 
   const users = new Set(frame.users.map((u) => u.id));
   const seen = new Set<string>();
@@ -229,6 +248,63 @@ export function checkPrd(frame: PrdFrame, models: Model[]): Finding[] {
     for (const ev of model.events.values()) {
       if (!users.has(ev.actor)) {
         warn("prd-actors", `${model.ir.usecase}: the actor "${ev.actor}" of event ${ev.id} is not among users. Say who it is`);
+      }
+    }
+  }
+  return findings;
+}
+
+/**
+ * An assumption used by two IRs keeps one id and is declared the same in each: one decision for the owner,
+ * not one per IR (docs/pipeline.md, "Keep question ids stable")
+ */
+function checkSharedAssumptions(models: Model[]): Finding[] {
+  const findings: Finding[] = [];
+  const first = new Map<string, { usecase: string; question: string; proposal: string; basis: string }>();
+  for (const m of models) {
+    for (const a of m.ir.assumptions ?? []) {
+      const seen = first.get(a.id);
+      if (!seen) {
+        first.set(a.id, { usecase: m.ir.usecase, question: a.question, proposal: a.proposal, basis: a.basis });
+        continue;
+      }
+      const differs = (["question", "proposal", "basis"] as const).filter((k) => seen[k] !== a[k]);
+      if (differs.length > 0) {
+        findings.push({
+          level: "error",
+          check: "prd-assumptions",
+          message: `${a.id} is declared differently in ${seen.usecase} and ${m.ir.usecase} (${differs.join(", ")}). One id is one decision: declare it the same in each IR`,
+        });
+      }
+    }
+  }
+  return findings;
+}
+
+/**
+ * Open point ids across the PRD's design docs: one id names one point, so two docs do not define the same
+ * id; and an open point the implementation team decides stays in its design doc, out of the frame's
+ * questions (docs/pdd.md "Writing a design doc", steps 5 and 6)
+ */
+function checkOpenPointIds(frame: PrdFrame, docs: LinkedDesignDoc[]): Finding[] {
+  const findings: Finding[] = [];
+  const definedIn = new Map<string, string>();
+  const questionIds = new Set((frame.questions ?? []).map((q) => q.id).filter((id): id is string => !!id));
+  const implementation = designLabels().implementationDeciders.map((w) => w.toLowerCase());
+  for (const { spec, doc } of docs) {
+    for (const p of doc.openPoints?.points ?? []) {
+      if (!p.id) continue;
+      const other = definedIn.get(p.id);
+      if (other && other !== spec) {
+        findings.push({ level: "error", check: "prd-design-docs", message: `${p.id} is an open point in both ${other} and ${spec}. Ids are unique across the design docs of one PRD` });
+      }
+      definedIn.set(p.id, spec);
+      if (questionIds.has(p.id) && implementation.some((w) => p.decider.toLowerCase().includes(w))) {
+        findings.push({
+          level: "error",
+          check: "prd-design-docs",
+          message: `questions: ${p.id} is decided by the implementation team (${spec}), so it stays in the design doc's open points, not in the PRD`,
+        });
       }
     }
   }

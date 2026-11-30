@@ -8,7 +8,7 @@
 //   node src/cli.ts <ir.yaml> [<ir.yaml> ...] --digest [--profile <profile.yaml>]
 //   node src/cli.ts <ir.yaml> [<ir.yaml> ...] --answers <ledger.yaml>
 //   node src/cli.ts <ir.yaml> [<ir.yaml> ...] --questions [--profile <profile.yaml>]
-//   node src/cli.ts --prd <frame.prd.yaml> [--profile <profile.yaml>] [--render]
+//   node src/cli.ts --prd <frame.prd.yaml> [--profile <profile.yaml>] [--render | --rendered <prd.md>]
 //   node src/cli.ts --design <design-doc.md> <ir.yaml> [<ir.yaml> ...]
 //   node src/cli.ts --routing <routing.yaml> [<routing.yaml> ...]
 //   any of the above with --config <config.ts> (the project configuration, src/config.ts)
@@ -38,6 +38,9 @@
 // review that has no PRD frame; --profile localizes the phrases
 // --prd checks a PRD frame together with the IRs it links (docs/prd.md); with --render it prints the
 // PRD as Markdown instead, laid out by the profile (the default profile when --profile is omitted).
+// --rendered checks that a committed rendered PRD equals a fresh render (it is never edited by hand).
+// An approved frame's IRs get the approval check, and design docs that are local files are read for
+// their open point ids.
 // With --approved, the frame's status has to be approved (every warn is then an error).
 // --design checks a design doc against the IRs it folds into (docs/pdd.md "Writing a design doc"): the
 // behavior table's shape, that its IR column resolves in the IRs, that proposed rows name an open point in
@@ -59,9 +62,19 @@ import { loadObservationNames } from "./definitions.ts";
 import { renderDigest } from "./digest.ts";
 import { checkApproved, escalatePending } from "./approval.ts";
 import { checkDesign, parseDesignDoc } from "./design.ts";
+import { existsSync } from "node:fs";
 import { configure, type EsddConfig } from "./config.ts";
 import { parseIR } from "./parse.ts";
-import { checkPrd, checkProfile, type LinkedUseCase, mergeProfile, parsePrd, renderPrd, renderQuestions } from "./prd.ts";
+import {
+  checkPrd,
+  checkProfile,
+  type LinkedDesignDoc,
+  type LinkedUseCase,
+  mergeProfile,
+  parsePrd,
+  renderPrd,
+  renderQuestions,
+} from "./prd.ts";
 import { checkRouting } from "./routing.ts";
 import { parseSteps, runStepsChecks } from "./steps.ts";
 import { suggestPaths } from "./paths.ts";
@@ -106,6 +119,7 @@ interface Args {
   digest: boolean;
   questions: boolean;
   prd?: string;
+  rendered?: string;
   design?: string;
   routing: string[];
   profile?: string;
@@ -187,6 +201,8 @@ function parseArgs(argv: string[]): Args {
       args.questions = true;
     } else if (a === "--prd") {
       args.prd = argv[++i];
+    } else if (a === "--rendered") {
+      args.rendered = argv[++i];
     } else if (a === "--design") {
       args.design = argv[++i];
     } else if (a === "--routing") {
@@ -322,7 +338,18 @@ function runPrd(args: Args, framePath: string): void {
     process.exit(args.render ? 2 : 1);
   }
   const profile = mergeProfile(args.profile ? parseYaml(readOrExit(args.profile)) : undefined);
-  const prdFindings = [...checkPrd(frame, linked.map((l) => l.model)), ...checkProfile(frame, profile)];
+  // the design docs that are local files are read for their open points; a link to a page is not
+  const designDocs: LinkedDesignDoc[] = [];
+  for (const d of frame.design_docs ?? []) {
+    if (/^[a-z][a-z0-9+.-]*:/i.test(d.spec)) continue;
+    const file = [resolve(dir, d.spec), resolveInput(d.spec)].find((f) => existsSync(f));
+    if (file) designDocs.push({ spec: d.spec, doc: parseDesignDoc(readFileSync(file, "utf8")) });
+  }
+  const prdFindings = [...checkPrd(frame, linked.map((l) => l.model), designDocs), ...checkProfile(frame, profile)];
+  // an approved PRD stands on approved IRs: each linked IR passes the approval check (docs/approval.md)
+  if (frame.status === "approved") {
+    for (const l of linked) prdFindings.push(...checkApproved(l.model, resolve(dir, l.file)).map((f) => ({ ...f, message: `${l.file}: ${f.message}` })));
+  }
   // --approved: a frame committed as approved has to say so
   if (args.approved && frame.status !== "approved") {
     prdFindings.push({ level: "error", check: "prd-approval", message: `${frame.prd}: status is ${frame.status}; a frame checked with --approved must be approved` });
@@ -330,6 +357,20 @@ function runPrd(args: Args, framePath: string): void {
   if (args.render) {
     process.stdout.write(renderPrd(frame, linked, prdFindings, profile));
     return;
+  }
+  // the rendered PRD is never edited by hand: it is what a fresh render prints (docs/prd.md, step 7)
+  if (args.rendered) {
+    const fresh = renderPrd(frame, linked, prdFindings, profile).split("\n");
+    const kept = readOrExit(args.rendered).split("\n");
+    const at = fresh.findIndex((line, i) => line !== kept[i]);
+    const line = at === -1 && kept.length !== fresh.length ? Math.min(kept.length, fresh.length) : at;
+    if (line !== -1) {
+      prdFindings.push({
+        level: "error",
+        check: "prd-rendered",
+        message: `${args.rendered} differs from a fresh render at line ${line + 1}. Render it again from the frame and the IRs instead of editing it`,
+      });
+    }
   }
   const all = [
     ...prdFindings,
@@ -424,7 +465,7 @@ async function main(): Promise<void> {
   }
   if (args.files.length === 0 && args.bindings.length === 0 && args.steps.length === 0) {
     console.error(
-      "usage: node src/cli.ts <ir.yaml> [--definitions <path>] [--bindings <path>] [--steps <path>] [--suggest-paths] [--json] [--strict] [--approved] [--digest [--profile <path>]] [--answers <ledger.yaml>] [--questions [--profile <path>]] [--prd <frame> [--profile <path>] [--render]] [--design <doc.md> <ir.yaml> ...] [--routing <routing.yaml> ...] [--results <layer>=<path> ...] [--trace <path>] [--scenarios <dir>] [--tags <test file> ...] [--tag-map <map.tsv> ...] [--config <config.ts>]",
+      "usage: node src/cli.ts <ir.yaml> [--definitions <path>] [--bindings <path>] [--steps <path>] [--suggest-paths] [--json] [--strict] [--approved] [--digest [--profile <path>]] [--answers <ledger.yaml>] [--questions [--profile <path>]] [--prd <frame> [--profile <path>] [--render | --rendered <prd.md>]] [--design <doc.md> <ir.yaml> ...] [--routing <routing.yaml> ...] [--results <layer>=<path> ...] [--trace <path>] [--scenarios <dir>] [--tags <test file> ...] [--tag-map <map.tsv> ...] [--config <config.ts>]",
     );
     process.exit(2);
   }

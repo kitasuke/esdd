@@ -413,7 +413,8 @@ consequence is right, stay with the reviewer.
    only in comment threads, and each resolved thread's decision written into the body. Ids are
    unique across the design docs of one PRD: the owner's points continue the PRD's question ids, and
    the implementation team's continue from the last id the other design docs use, so one id names one
-   point when there is a doc per part
+   point when there is a doc per part. `--prd` checks the ids across the PRD's design docs that are local
+   files, and that an implementation team's point is not in the frame's `questions`
 6. **Fold into the IRs and check.** Add the rows' consequences to the IRs, list the design doc in
    the `source.sources` of every IR it backs or adds to, with its edit time, and run the checker. An
    open point with an IR place goes there as a `TBD`; one with no IR place goes in the PRD frame's
