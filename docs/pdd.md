@@ -337,6 +337,13 @@ screen lists only the user's own notes, so it cannot reach that"), so a reviewer
    is not a question for the owner. When the fill reuses an existing type or API, check how the
    client reads it (one item or a list): a field added to a type the client can only read as a list
    sends every row when one is needed. A precedent is a basis only if it is read the same way.
+   When an item relies on an existing path, check that the path keeps the value. A path that only
+   overwrites one column (a timestamp per kind) cannot back a history list, a count or a breakdown:
+   each new send replaces the last. Every kind the items need history or a count for is written to
+   the same record, including kinds that keep arriving through an older path. In one trial, a draft
+   counted the fixed messages sent through an existing call toward the send history and the
+   fixed-versus-free breakdown, but that call only overwrote a timestamp; the team's design wrote
+   the fixed messages into the new table as well.
    Check also that a decision this part makes has its own event in the IR. When the IR folds the
    answer into the user's event (`tap_checkout_ok`, `tap_checkout_refused`, both by the customer),
    no row can name the cells this part backs. The split ([usecase-ir.md](usecase-ir.md), "A decision
