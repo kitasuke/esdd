@@ -3,6 +3,7 @@
 // Every field is optional; an empty config is the method as documented.
 
 import type { BindingsPlatform } from "./bindings.ts";
+import type { DesignDocLabels } from "./design.ts";
 import type { DigestLabels } from "./digest.ts";
 
 export interface EsddConfig {
@@ -30,6 +31,12 @@ export interface EsddConfig {
     next?: string[];
     previous?: string[];
   };
+  /**
+   * How the design doc check (--design, docs/pdd.md) finds the parts the method adds, for a team whose
+   * template uses its own words: the headings of the behavior and open points sections, the open points
+   * table's column names, and the markers of proposed rows and rows with no IR place yet
+   */
+  designDoc?: Partial<DesignDocLabels>;
   /** Labels of the approval digest (--digest), for approvers who read another language */
   digest?: Partial<DigestLabels>;
   /**

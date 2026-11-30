@@ -333,6 +333,30 @@ not open are listed as a set below the table rather than as rows. Below the tabl
 constraints that got no row and why ("the API refuses a caller who does not own the note; the
 screen lists only the user's own notes, so it cannot reach that"), so a reviewer does not ask again.
 
+**The check.** The behavior table and the open points have a fixed shape, so `--design` checks them
+against the IRs the doc folds into, instead of a reader:
+
+```bash
+npm run check -- --design <design-doc.md> <ir.yaml> [<ir.yaml> ...]
+```
+
+- the behavior section exists, its table has the four columns, and no cell is empty
+- every reference in the IR column (`STATE × event`, `input×condition`, race `STATE`, a rule or
+  scenario id) is in the IRs and written in full, not with "…". A row whose IR column starts with
+  "none yet" names a place that does not exist yet, so it is not resolved
+- a `proposed:` row and a "none yet" row name the open point that decides them, and every open point a
+  row names (`(O2)`, `TBD(O2)`) is in the list
+- each open point has a unique id, a proposal and who decides
+- (warn) an IR item with no row that the doc does not name elsewhere, as left to another part or as
+  getting no row
+
+The doc stays in the team's template: the check reads only the two sections. A team that names them in
+its own words (the headings, the open points table's columns, the `proposed:` and "none yet" markers,
+the shape of an open point id) sets them in the configuration (`designDoc`, [src/config.ts](../src/config.ts)).
+A project whose IRs carry ids the core model does not (its own item ids) passes them to `checkDesign`
+as extra references. Unique ids across several design docs of one PRD, and whether a row's
+consequence is right, stay with the reviewer.
+
 1. **Start from the IRs.** Compare the PRD pages' versions with those the IRs were converted from.
    When the PRD is newer, update the IRs first (a review round). If that cannot happen now, write
    against the IRs' version, say so in the doc, list the differences noticed in the newer PRD as
