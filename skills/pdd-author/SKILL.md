@@ -20,6 +20,9 @@ the PRD's loop. Link the finished doc from the PRD (prd-author's step 5).
   difference is an open point to check
   ([docs/pdd.md](../../docs/pdd.md#writing-a-design-doc), "A design written before the PRD")
 
+- a sister feature's design doc, when the PRD names one that shares a mechanism: start from the
+  parts it decided and reuse them, or say among the alternatives why not
+  ([docs/pdd.md](../../docs/pdd.md#writing-a-design-doc), "A sister feature's design")
 - the PRD (or PRD frame) and the feature's IRs, approved or in review
 - the design decisions the author has made so far: schema, API, limits, management of values
 - the team's design-doc template, if one exists
@@ -34,7 +37,8 @@ the PRD's loop. Link the finished doc from the PRD (prd-author's step 5).
    design gap: fill it before review, do not ask the owner. A fill that reuses an existing type or
    API: check whether the client reads it as one item or a list. An item that relies on an existing
    path: check that the path keeps the value; one that only overwrites a column cannot back history,
-   counts or breakdowns, so write every kind that needs them to the same record. A decision this part makes that the
+   counts or breakdowns, so write every kind that needs them to the same record. A lookup by a value:
+   list every place that stores the value and check which can be searched before choosing. A decision this part makes that the
    IR folds into the user's event: propose the split as a question for the owner; do not reshape the
    IR here ([docs/pdd.md](../../docs/pdd.md#writing-a-design-doc), step 1)
 2. With a doc per part, write an IR item's rows only in the doc of the part that decides its outcome;
