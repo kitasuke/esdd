@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it } from "vitest";
 import { configure } from "./config.ts";
-import { checkDesign, openPointIdsIn, parseDesignDoc, refsIn } from "./design.ts";
+import { checkConcerns, checkDesign, openPointIdsIn, parseDesignDoc, refsIn } from "./design.ts";
 import { parseIR } from "./parse.ts";
 import type { Model } from "./types.ts";
 
@@ -38,9 +38,22 @@ scenarios:
   - { id: SC-001, name: proceed, path: [go], critical: true, given: [an order], when: [go], then: ['"Done" is shown'] }
 `;
 
-const doc = (behaviorRows: string, rest = "", openPoints = "| O1 | a question | a proposal | PRD owner |") => `
-# Design doc
+const CONCERNS = `
+## Concerns
 
+| Concern | Answer |
+| --- | --- |
+| Concurrent requests | the row lock serializes them |
+| Unauthenticated requests | n/a: every call is signed in |
+| Lost responses | n/a: no external call |
+| Undocumented errors | n/a: no external call |
+| Tightening switches | n/a: nothing is switched on |
+| Terms | checked against the glossary |
+`;
+
+const doc = (behaviorRows: string, rest = "", openPoints = "| O1 | a question | a proposal | PRD owner |", concerns = CONCERNS) => `
+# Design doc
+${concerns}
 ## Behavior
 
 | Constraint | Enforced at | What the user sees | IR |
@@ -138,6 +151,7 @@ describe("checkDesign", () => {
         deciderHeaders: ["Owner"],
         proposed: ["suggested:"],
         noPlace: ["no place yet"],
+        concerns: [],
       },
     });
     const source = [
@@ -162,6 +176,37 @@ describe("checkDesign", () => {
       expect.stringMatching(/^design-refs: line 8: F99 is not in the IRs$/),
       expect.stringMatching(/^design-coverage: 1 IR item\(s\) .*: F7$/),
     ]);
+  });
+});
+
+describe("checkConcerns", () => {
+  const concerns = (rows: string[]) => checkConcerns(parseDesignDoc(doc(FULL, "`pack`", undefined, `## Concerns\n\n| Concern | Answer |\n| --- | --- |\n${rows.join("\n")}\n`)));
+  const messages = (rows: string[]) => concerns(rows).map((f) => f.message);
+  const all = CONCERNS.split("\n").filter((l) => l.startsWith("| ") && !l.startsWith("| Concern"));
+
+  it("needs the section when the configuration names concerns, and not when it names none", () => {
+    expect(checks(doc(FULL, "`pack`", undefined, ""))).toEqual([expect.stringMatching(/^error design-concerns: no concerns section .*Concurrent requests, .*Terms\)$/)]);
+    configure({ designDoc: { concerns: [] } });
+    expect(checks(doc(FULL, "`pack`", undefined, ""))).toEqual([]);
+  });
+
+  it("asks every concern for a row with an answer, and a reason after a not-applicable word", () => {
+    expect(messages(all.filter((l) => !l.includes("Lost responses")))).toEqual([expect.stringMatching(/no row for "Lost responses"/)]);
+    expect(messages(all.map((l) => (l.includes("Terms") ? "| Terms |  |" : l.includes("Lost") ? "| Lost responses | n/a: |" : l)))).toEqual([
+      expect.stringMatching(/"Lost responses" is marked n\/a: with no reason/),
+      expect.stringMatching(/"Terms" has no answer/),
+    ]);
+  });
+
+  it("refuses an open point an answer names that is not in the list", () => {
+    expect(messages(all.map((l) => (l.includes("Concurrent") ? "| Concurrent requests | the lock (O1); the counter (O9) |" : l)))).toEqual([
+      expect.stringMatching(/O9 is not in the open points/),
+    ]);
+  });
+
+  it("reads a review report that has no open points table, matching the concern at the start of the cell", () => {
+    const report = ["# Review", "", "## Concerns", "", "| Concern | Finding |", "| - | - |", ...all.map((l) => l.replace("| Terms |", "| Terms (glossary) |")), ""].join("\n");
+    expect(checkConcerns(parseDesignDoc(report))).toEqual([]);
   });
 });
 

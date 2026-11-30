@@ -10,6 +10,7 @@
 //   node src/cli.ts <ir.yaml> [<ir.yaml> ...] --questions [--profile <profile.yaml>]
 //   node src/cli.ts --prd <frame.prd.yaml> [--profile <profile.yaml>] [--render | --rendered <prd.md>]
 //   node src/cli.ts --design <design-doc.md> <ir.yaml> [<ir.yaml> ...]
+//   node src/cli.ts --concerns <review.md> [<review.md> ...]
 //   node src/cli.ts --routing <routing.yaml> [<routing.yaml> ...]
 //   any of the above with --config <config.ts> (the project configuration, src/config.ts)
 //
@@ -44,7 +45,9 @@
 // With --approved, the frame's status has to be approved (every warn is then an error).
 // --design checks a design doc against the IRs it folds into (docs/pdd.md "Writing a design doc"): the
 // behavior table's shape, that its IR column resolves in the IRs, that proposed rows name an open point in
-// the list, the open points' ids, proposals and deciders, and (warn) IR items with no row named nowhere.
+// the list, the open points' ids, proposals and deciders, the concerns table, and (warn) IR items with no
+// row named nowhere.
+// --concerns checks only the concerns table, in a design doc review (docs/pdd.md "Reviewing a design doc").
 // --routing checks routing files (docs/routing.md): which platforms a change has work on, in what
 // order; platform names come from the configuration's routing field.
 //
@@ -61,7 +64,7 @@ import { checkScope, coveredCells, inputConditions, runChecks } from "./checks.t
 import { loadObservationNames } from "./definitions.ts";
 import { renderDigest } from "./digest.ts";
 import { checkApproved, escalatePending } from "./approval.ts";
-import { checkDesign, parseDesignDoc } from "./design.ts";
+import { checkConcerns, checkDesign, parseDesignDoc } from "./design.ts";
 import { existsSync } from "node:fs";
 import { configure, type EsddConfig } from "./config.ts";
 import { parseIR } from "./parse.ts";
@@ -121,6 +124,7 @@ interface Args {
   prd?: string;
   rendered?: string;
   design?: string;
+  concerns: string[];
   routing: string[];
   profile?: string;
   answers?: string;
@@ -143,6 +147,7 @@ function parseArgs(argv: string[]): Args {
     results: [],
     traces: [],
     tags: [],
+    concerns: [],
     routing: [],
     tagMaps: [],
     suggest: false,
@@ -205,6 +210,9 @@ function parseArgs(argv: string[]): Args {
       args.rendered = argv[++i];
     } else if (a === "--design") {
       args.design = argv[++i];
+    } else if (a === "--concerns") {
+      const p = argv[++i];
+      if (p) args.concerns.push(p);
     } else if (a === "--routing") {
       const p = argv[++i];
       if (p) args.routing.push(p);
@@ -415,6 +423,23 @@ function runDesign(args: Args, docPath: string): void {
   if (errors > 0 || (args.strict && warns > 0)) process.exit(1);
 }
 
+/** --concerns: each review report's concerns table is checked on its own */
+function runConcerns(files: string[], json: boolean): void {
+  const results = files.map((file) => {
+    const findings = checkConcerns(parseDesignDoc(readOrExit(file)));
+    return { file, ok: findings.length === 0, findings };
+  });
+  if (json) {
+    console.log(JSON.stringify(results, null, 2));
+  } else {
+    for (const r of results) {
+      for (const f of r.findings) console.log(`ERROR [${f.check}] ${r.file}: ${f.message}`);
+      console.log(`${r.file}: ${r.findings.length} error(s)`);
+    }
+  }
+  if (results.some((r) => !r.ok)) process.exit(1);
+}
+
 /** --routing: each routing file is checked on its own (docs/routing.md) */
 function runRouting(files: string[], json: boolean): void {
   let failed = false;
@@ -465,13 +490,17 @@ async function main(): Promise<void> {
     runDesign(args, args.design);
     return;
   }
+  if (args.concerns.length > 0) {
+    runConcerns(args.concerns, args.json);
+    return;
+  }
   if (args.routing.length > 0) {
     runRouting(args.routing, args.json);
     return;
   }
   if (args.files.length === 0 && args.bindings.length === 0 && args.steps.length === 0) {
     console.error(
-      "usage: node src/cli.ts <ir.yaml> [--definitions <path>] [--bindings <path>] [--steps <path>] [--suggest-paths] [--json] [--strict] [--approved] [--digest [--profile <path>]] [--answers <ledger.yaml>] [--questions [--profile <path>]] [--prd <frame> [--profile <path>] [--render | --rendered <prd.md>]] [--design <doc.md> <ir.yaml> ...] [--routing <routing.yaml> ...] [--results <layer>=<path> ...] [--trace <path>] [--scenarios <dir>] [--tags <test file> ...] [--tag-map <map.tsv> ...] [--config <config.ts>]",
+      "usage: node src/cli.ts <ir.yaml> [--definitions <path>] [--bindings <path>] [--steps <path>] [--suggest-paths] [--json] [--strict] [--approved] [--digest [--profile <path>]] [--answers <ledger.yaml>] [--questions [--profile <path>]] [--prd <frame> [--profile <path>] [--render | --rendered <prd.md>]] [--design <doc.md> <ir.yaml> ...] [--concerns <review.md> ...] [--routing <routing.yaml> ...] [--results <layer>=<path> ...] [--trace <path>] [--scenarios <dir>] [--tags <test file> ...] [--tag-map <map.tsv> ...] [--config <config.ts>]",
     );
     process.exit(2);
   }
