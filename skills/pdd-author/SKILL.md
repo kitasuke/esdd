@@ -68,7 +68,13 @@ the PRD's loop. Link the finished doc from the PRD (prd-author's step 5).
 
    ```bash
    npm run check -- <ir.yaml> ... --questions
+   npm run check -- --design <design-doc.md> <ir.yaml> ...
    ```
+
+   `--design` checks the doc itself: the behavior table's shape, that its IR column resolves in the IRs,
+   that proposed and "none yet" rows name an open point in the list, and the open points' ids,
+   proposals and deciders. Fix every error. A coverage warning is an IR item with no row that the doc
+   does not name as left to another part or as getting no row
 
    An open point with an IR place goes there as a `TBD`. One without stays in this doc's open-point
    list when the implementation team decides it, and goes in the PRD frame's `questions` (with its id

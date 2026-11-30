@@ -41,9 +41,9 @@ The order list is cached 60 seconds per customer.
 | pack and cancel on the same order are serialized | DB row lock | whichever commits first wins; the packing screen shows "Canceled" if cancel won | race `PLACED` |
 | no fee while `placed`, a fee while `packed` | API | fee $0 before packing; the fee notice after packing | RULE-001 |
 | the fee is 5% of the total, at least $3 | API | proposed: the notice shows the amount (O2) | none yet: RULE-001 case with `TBD(O2)` |
-| one cancellation per order | DB unique `order_id`, API 409 `ORDER_ALREADY_CANCELED` | proposed: a second cancel shows "This order is already canceled", no second fee (O3) | none yet: new rule, `TBD(O3)` |
-| a reason is required | API, client | proposed: cancel stays disabled until a reason is chosen (O4) | none yet: input `reason×empty`, `TBD(O4)` |
-| the note is at most 500 characters | API, client; the DB column has no limit | the user meets the API limit; the DB is wider only because the limit may change (O5 for what the screen shows) | none yet: input `note×boundary`, `TBD(O5)` |
+| one cancellation per order | DB unique `order_id`, API 409 `ORDER_ALREADY_CANCELED` | proposed: a second cancel shows "This order is already canceled", no second fee (O3) | added: RULE-002, `TBD(O3)` |
+| a reason is required | API, client | proposed: cancel stays disabled until a reason is chosen (O4) | added: RULE-003 case `reason×empty`, `TBD(O4)` |
+| the note is at most 500 characters | API, client; the DB column has no limit | the user meets the API limit; the DB is wider only because the limit may change (O5 for what the screen shows) | added: RULE-003 case `note×boundary`, `TBD(O5)` |
 | a cancel moves the order to `refund_pending` until the refund is confirmed | API, refund job | proposed: the order shows "Canceled" with "Refund in progress"; on failure, a support contact (O6) | `PLACED × cancel`, `PACKED × cancel`: outcome `TBD(O6)` |
 | the order list is cached 60 seconds | API cache | proposed: the list may show the old status for up to 60 seconds; the order page is never cached (O7) | none: frame `questions` |
 

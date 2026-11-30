@@ -81,6 +81,9 @@ npm run check -- examples/order-cancel.usecase.yaml --questions --profile exampl
 npm run check -- --prd examples/order-cancel.prd.yaml
 npm run check -- --prd examples/order-cancel.prd.yaml --profile examples/prd-profile.yaml --render
 
+# a design doc: its behavior table and open points against the IRs it folds into
+npm run check -- --design examples/order-cancel.design-authored.md examples/order-cancel.design-authored.usecase.yaml
+
 npm test
 ```
 
@@ -169,7 +172,8 @@ confidence. See [docs/generation.md](docs/generation.md#what-a-project-provides)
 - [docs/pdd.md](docs/pdd.md) — design docs: what in a design doc is spec, how API/DB constraints map
   to IR rules, inputs and cases, comments and open threads as questions, disagreements (with the PRD,
   within the doc, with the implementation), and design-doc versions in approval freshness; plus
-  writing a design doc whose constraints carry their observable consequences
+  writing a design doc whose constraints carry their observable consequences; `--design` checks the
+  behavior table and the open points of a written one
 - [docs/bindings.md](docs/bindings.md) — the bindings (locator/literal contract) format
 - [docs/generation.md](docs/generation.md) — generation-side rules: test layers (incl. mobile), the
   IR-to-code conversion for tests and product code (step definitions and scenario files), test data
