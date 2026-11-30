@@ -32,7 +32,9 @@ the PRD's loop. Link the finished doc from the PRD (prd-author's step 5).
    against the IRs' version, say so, and mark the rows the newer PRD will change. Read the IRs and list each rule, input cell, outcome, race and impossible cell this design changes
    or enforces. Name the IR items it leaves to others. An item nothing in the design backs is a
    design gap: fill it before review, do not ask the owner. A fill that reuses an existing type or
-   API: check whether the client reads it as one item or a list. A decision this part makes that the
+   API: check whether the client reads it as one item or a list. An item that relies on an existing
+   path: check that the path keeps the value; one that only overwrites a column cannot back history,
+   counts or breakdowns, so write every kind that needs them to the same record. A decision this part makes that the
    IR folds into the user's event: propose the split as a question for the owner; do not reshape the
    IR here ([docs/pdd.md](../../docs/pdd.md#writing-a-design-doc), step 1)
 2. With a doc per part, write an IR item's rows only in the doc of the part that decides its outcome;
