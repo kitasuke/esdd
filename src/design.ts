@@ -226,8 +226,9 @@ export function checkDesign(doc: DesignDoc, models: Model[], opts: DesignCheckOp
     return findings;
   }
   const { header, rows } = doc.behavior;
-  if (header.length < 4) {
-    err("design-behavior", `line ${doc.behavior.line}: the behavior table needs 4 columns (constraint, enforced at, what the user sees, IR); it has ${header.length}`);
+  // exactly four: with a fifth column the IR column would be read from the wrong place
+  if (header.length !== 4) {
+    err("design-behavior", `line ${doc.behavior.line}: the behavior table has 4 columns (constraint, enforced at, what the user sees, IR); it has ${header.length}`);
     return findings;
   }
 
@@ -239,7 +240,7 @@ export function checkDesign(doc: DesignDoc, models: Model[], opts: DesignCheckOp
   for (const row of rows) {
     const at = `line ${row.line}`;
     const [constraint, , sees] = row.cells;
-    const ir = row.cells[header.length - 1] ?? "";
+    const ir = row.cells[3] ?? "";
     header.forEach((h, i) => {
       if (!(row.cells[i] ?? "").trim()) err("design-behavior", `${at}: the "${h}" column is empty`);
     });

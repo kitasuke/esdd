@@ -74,7 +74,10 @@ describe("checkDesign", () => {
   it("needs a behavior section with a four-column table", () => {
     expect(checks("# Design doc\n\nno table")).toEqual([expect.stringMatching(/^error design-behavior: no behavior section/)]);
     expect(checks("## Behavior\n\n| a | b | c |\n| - | - | - |\n| 1 | 2 | 3 |")).toEqual([
-      expect.stringMatching(/^error design-behavior: .*needs 4 columns/),
+      expect.stringMatching(/^error design-behavior: .*has 4 columns .*it has 3$/),
+    ]);
+    expect(checks("## Behavior\n\n| a | b | c | IR | note |\n| - | - | - | - | - |\n| 1 | 2 | 3 | RULE-001 | x |")).toEqual([
+      expect.stringMatching(/^error design-behavior: .*has 4 columns .*it has 5$/),
     ]);
   });
 
