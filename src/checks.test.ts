@@ -711,3 +711,111 @@ ${thenLine}
     }
   });
 });
+
+describe("checks that reject a malformed IR", () => {
+  const RACE = (race: string) =>
+    MINIMAL.replace("scenarios:", `races:\n  - ${race}\nscenarios:`);
+
+  it("terminals: reports an outgoing transition from a terminal state", () => {
+    const src = MINIMAL.replace(
+      "scenarios:",
+      `  - { from: B, on: go, to: A, outcome: ["back to A"] }
+scenarios:`,
+    );
+    expect(errorsOf(check(src), "terminals").map((f) => f.message)).toEqual([
+      expect.stringContaining("B is terminal but has an outgoing transition (on: go)"),
+    ]);
+  });
+
+  it("escapability: reports an IR without a terminal state", () => {
+    const src = MINIMAL.replace("{ id: B, terminal: true }", "{ id: B }");
+    expect(errorsOf(check(src), "escapability").map((f) => f.message)).toContain(
+      "there is no terminal state. At least one terminal state is required",
+    );
+  });
+
+  it("races: reports an undefined state", () => {
+    const src = RACE(`{ state: NOPE, between: [go, go], winner: go, outcome: ["x"] }`);
+    expect(errorsOf(check(src), "races").map((f) => f.message)).toContainEqual(
+      expect.stringContaining("undefined state: NOPE"),
+    );
+  });
+
+  it("races: reports an undefined event", () => {
+    const src = RACE(`{ state: A, between: [go, nope], winner: go, outcome: ["x"] }`);
+    expect(errorsOf(check(src), "races").map((f) => f.message)).toContainEqual(
+      expect.stringContaining("undefined event: nope"),
+    );
+  });
+
+  it("races: warns when an event is not a transition from the state", () => {
+    const src = MINIMAL.replace(
+      "events:",
+      `events:
+  - { id: stop, actor: staff }`,
+    ).replace(
+      "scenarios:",
+      `  - { from: A, on: stop, impossible: true, reason: stop does not apply to A }
+  - { from: B, on: stop, impossible: true, reason: B is terminal }
+races:
+  - { state: A, between: [go, stop], winner: go, outcome: ["reaches B"] }
+scenarios:`,
+    );
+    const warns = check(src).filter((f) => f.level === "warn" && f.check === "races");
+    expect(warns.map((f) => f.message)).toEqual([
+      expect.stringContaining("stop is not defined as a transition from A (no race can occur)"),
+    ]);
+  });
+
+  it("paths: reports a path that references an undefined event", () => {
+    const src = MINIMAL.replace("path: [go]", "path: [nope]");
+    expect(errorsOf(check(src), "paths").map((f) => f.message)).toContainEqual(
+      expect.stringContaining("SC-001: path[0] references an undefined event: nope"),
+    );
+  });
+
+  it("vocabulary: reports an observation missing from the registry", () => {
+    const src = MINIMAL.replace(`outcome: ["reaches B"]`, `outcome: [{ observation: b_shown }]`);
+    const { model } = parseIR(src);
+    expect(model).toBeDefined();
+    expect(errorsOf(runChecks(model!, { observationNames: new Set(["b_shown"]) }), "vocabulary")).toEqual([]);
+    expect(errorsOf(runChecks(model!, { observationNames: new Set(["other"]) }), "vocabulary").map((f) => f.message)).toEqual([
+      expect.stringContaining('observation "b_shown" does not exist in the observations registry'),
+    ]);
+  });
+
+  const INPUTS = (covers: string, na = "") => `
+usecase: UC-TEST-012
+name: Input axis test
+source: { spec: "https://example.com" }
+inputs:
+  - id: customer
+    kind: field${na}
+scenarios:
+  - id: SC-001
+    name: happy path
+    given: [the form is open]
+    when: [submit]
+    then: [completes]
+rules:
+  - id: RULE-001
+    name: validation
+    cases:
+      - { input: {}, expected: shows an error, covers: ${covers} }
+      - { input: {}, expected: accepts it, covers: customer×boundary }
+`;
+
+  it("inputs: reports covers that are not in <inputId>×<condition> form", () => {
+    expect(errorsOf(check(INPUTS("customer-empty")), "inputs").map((f) => f.message)).toContainEqual(
+      expect.stringContaining('covers must use the "<inputId>×<condition>" cell syntax: "customer-empty"'),
+    );
+  });
+
+  it("inputs: warns when a cell has both an na reason and covers", () => {
+    const src = INPUTS("customer×empty", "\n    na:\n      empty: the field is prefilled");
+    const warns = check(src).filter((f) => f.level === "warn" && f.check === "inputs");
+    expect(warns.map((f) => f.message)).toEqual([
+      expect.stringContaining("customer×empty: has both an na declaration and covers"),
+    ]);
+  });
+});
