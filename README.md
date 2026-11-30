@@ -84,6 +84,9 @@ npm run check -- --prd examples/order-cancel.prd.yaml --profile examples/prd-pro
 # a design doc: its behavior table and open points against the IRs it folds into
 npm run check -- --design examples/order-cancel.design-authored.md examples/order-cancel.design-authored.usecase.yaml
 
+# a design doc review: the concerns table filled from the doc under review
+npm run check -- --concerns examples/order-cancel.design-review.md
+
 npm test
 ```
 

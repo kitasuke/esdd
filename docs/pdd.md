@@ -224,7 +224,9 @@ unchanged; these steps add what is specific to a design doc.
    PRD's round ([pipeline.md](pipeline.md#running-a-review-round)), not a second one: the design
    doc's questions go on the same list, its ids continue it, and its answers go in the same ledger.
    The report adds, per design doc, its version and the time of its newest comment, the statements
-   taken with their locations, and how each thread was read. With several design docs, it also
+   taken with their locations, how each thread was read, and the [concerns table](#writing-a-design-doc)
+   filled from the doc under review (`npm run check -- --concerns <report.md>` checks that every
+   concern has a row and an answer). A row the doc gives no answer for is a question. With several design docs, it also
    lists the IR items that no design doc backs or names as left to another part: a gap between the
    parts that no single doc shows
 6. **Before approval,** re-read every source's edit time and look for threads newer than the newest
@@ -333,6 +335,26 @@ not open are listed as a set below the table rather than as rows. Below the tabl
 constraints that got no row and why ("the API refuses a caller who does not own the note; the
 screen lists only the user's own notes, so it cannot reach that"), so a reviewer does not ask again.
 
+**The concerns section.** Some risks get past a design because nobody asked about them, and a rule
+written about each one did not stop the next draft from missing it: in a run of nine fixed cases
+([runs.md](runs.md#a-regression-set)), drafts and reviews that had read those rules still missed one
+or more of them in five cases (the race on a counter, the identity of an anonymous call, the
+leftovers of a lost response, the errors a provider does not document, which environments allow a
+test value, the glossary). So the doc answers each one in a table,
+one row per concern, and the check refuses a missing row:
+
+| Concern | Answer |
+| --- | --- |
+| Concurrent requests | two requests at once against a count, a limit or a unique value: what serializes them |
+| Unauthenticated requests | calls made inside a request with no signed-in user: whose permission each one downstream checks |
+| Lost responses | the other side did the work but the response never came: what is left, and how it is repaired |
+| Undocumented errors | an external service returns an error its documentation does not list |
+| Tightening switches | a switch that tightens access: what was issued before it, the side it falls to when it cannot be read, the environments that allow test values (listed as allowed, not only production refused) |
+| Terms | the names and wording, checked against the project's glossary |
+
+An answer is the decision, the rows and open points that settle it, or `n/a:` and why. A team adds or
+renames concerns in the configuration (`designDoc.concerns`); an empty list turns the section off.
+
 **The check.** The behavior table and the open points have a fixed shape, so `--design` checks them
 against the IRs the doc folds into, instead of a reader:
 
@@ -347,6 +369,8 @@ npm run check -- --design <design-doc.md> <ir.yaml> [<ir.yaml> ...]
 - a `proposed:` row and a "none yet" row name the open point that decides them, and every open point a
   row names (`(O2)`, `TBD(O2)`) is in the list
 - each open point has a unique id, a proposal and who decides
+- the concerns section has a row for every concern, each with an answer, and an `n/a:` answer gives
+  its reason; an open point an answer names is in the list
 - (warn) an IR item with no row that the doc does not name elsewhere, as left to another part or as
   getting no row
 

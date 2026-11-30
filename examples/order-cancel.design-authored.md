@@ -57,6 +57,17 @@ reach it), the event bus, the refund retries, table and column names.
 | the fee rate or minimum is edited in `fee_settings` | operations, by SQL | proposed: the fee shown on the notice is the fee charged, even if the rate changes before the customer confirms (O8) | none yet: RULE-001 case, `TBD(O8)` |
 | existing orders at release | migration | none: existing statuses map one to one; no order is `refund_pending` before release | none |
 
+## Concerns
+
+| Concern | Answer |
+| --- | --- |
+| Concurrent requests | pack and cancel are serialized by the row lock on the order; a second cancel meets the unique `order_id` (O3, O9) |
+| Unauthenticated requests | n/a: only the signed-in customer who placed the order calls cancel |
+| Lost responses | the refund job retries until the payment provider confirms, and the order stays `refund_pending` until then (O6) |
+| Undocumented errors | a refund error the provider does not document is retried like any other; the order stays `refund_pending` (O6) |
+| Tightening switches | n/a: nothing is switched on |
+| Terms | "Canceled" and "Refund in progress" are the PRD's words; no new word |
+
 ## Open points
 
 | Id | Question | Proposal | Who decides |

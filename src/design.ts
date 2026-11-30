@@ -5,6 +5,8 @@
 //   - proposed rows and rows with no IR place yet: each names an open point that is in the list
 //   - the open points: unique ids, each with a proposal and who decides
 //   - coverage: every IR item has a row or is named elsewhere in the doc (left to another part, no row)
+//   - the concerns: one answered row per concern a design misses when nobody asks (concurrent requests,
+//     unauthenticated requests, lost responses, ...). A review report carries the same table (--concerns)
 // The doc stays in the team's own template; only the headings and markers are read, and a project names
 // them in its own words (config designDoc).
 
@@ -29,6 +31,15 @@ export interface DesignDocLabels {
   openPointId: string;
   /** Words in the "who decides" column that mean the implementation team, whose points stay out of the PRD */
   implementationDeciders: string[];
+  /** Headings of the concerns section */
+  concernHeadings: string[];
+  /**
+   * The concerns every design doc and review answers, one row each, matched at the start of the first cell
+   * (case-insensitively). Empty, the concerns section is not required
+   */
+  concerns: string[];
+  /** Words an answer starts with when the concern does not apply; a reason follows them */
+  notApplicable: string[];
 }
 
 export const DEFAULT_DESIGN_LABELS: DesignDocLabels = {
@@ -41,6 +52,23 @@ export const DEFAULT_DESIGN_LABELS: DesignDocLabels = {
   noPlace: ["none yet", "none"],
   openPointId: "[A-Z]{1,2}\\d+",
   implementationDeciders: ["implementation team"],
+  concernHeadings: ["Concerns"],
+  concerns: [
+    // two requests at once against a count, a limit or a unique value: read-then-compare needs a lock
+    "Concurrent requests",
+    // a call made inside a request with no signed-in user: each permission downstream sees that identity
+    "Unauthenticated requests",
+    // the other side did the work but the response never came: what is left behind, and how it is repaired
+    "Lost responses",
+    // an external service returns an error its documentation does not list
+    "Undocumented errors",
+    // a switch that tightens access: what was issued before it, the side it falls to when it cannot be
+    // read, and which environments allow test values (listed as allowed, not only production refused)
+    "Tightening switches",
+    // names and wording checked against the project's glossary
+    "Terms",
+  ],
+  notApplicable: ["n/a:"],
 };
 
 export interface BehaviorRow {
@@ -55,7 +83,15 @@ export interface OpenPoint {
   decider: string;
 }
 
+export interface ConcernRow {
+  line: number;
+  concern: string;
+  answer: string;
+}
+
 export interface DesignDoc {
+  /** null when the doc has no concerns section with a table */
+  concerns: { line: number; rows: ConcernRow[] } | null;
   /** null when the doc has no behavior section */
   behavior: { line: number; header: string[]; rows: BehaviorRow[] } | null;
   /** null when the doc has no open points section with a table */
@@ -155,9 +191,16 @@ export function parseDesignDoc(source: string): DesignDoc {
       decider: decider >= 0 ? (r.cells[decider] ?? "") : "",
     }));
   }
+  const c = tableUnder(lines, l.concernHeadings);
   const span = b?.table?.span;
   const rest = lines.filter((_, i) => !span || i < span[0] || i > span[1]).join("\n");
   return {
+    concerns: c?.table
+      ? {
+          line: c.table.line,
+          rows: c.table.rows.map((r) => ({ line: r.line, concern: r.cells[0] ?? "", answer: r.cells.slice(1).join(" | ").trim() })),
+        }
+      : null,
     behavior: b?.table ? { line: b.table.line, header: b.table.header, rows: b.table.rows } : null,
     openPoints: o?.table ? { line: o.table.line, header: o.table.header, points } : null,
     rest,
@@ -213,6 +256,46 @@ export interface DesignCheckOptions {
   extraRefs?: Iterable<string>;
   /** Patterns of those references, so the IR column's tokens are recognized as references */
   extraRefPatterns?: RegExp[];
+}
+
+/**
+ * The concerns section: every configured concern has a row with an answer (a decision, the rows or open
+ * points that settle it, or a not-applicable word and the reason). Open point ids an answer names are in
+ * the list when the doc has one. A review report carries the same table about the doc it reviews
+ */
+export function checkConcerns(doc: DesignDoc): Finding[] {
+  const l = labels();
+  const findings: Finding[] = [];
+  const err = (message: string) => findings.push({ level: "error", check: "design-concerns", message });
+  if (l.concerns.length === 0) return findings;
+  if (!doc.concerns) {
+    err(
+      `no concerns section (a heading starting with ${l.concernHeadings.map((h) => `"${h}"`).join(" or ")} followed by a table with one row each for: ${l.concerns.join(", ")})`,
+    );
+    return findings;
+  }
+  const lower = (s: string) => s.toLowerCase();
+  const pointIds = doc.openPoints ? new Set(doc.openPoints.points.map((p) => p.id)) : null;
+  for (const concern of l.concerns) {
+    const row = doc.concerns.rows.find((r) => lower(r.concern).startsWith(lower(concern)));
+    if (!row) {
+      err(`line ${doc.concerns.line}: the concerns table has no row for "${concern}"`);
+      continue;
+    }
+    const at = `line ${row.line}`;
+    if (!row.answer) {
+      err(`${at}: "${concern}" has no answer (a decision, the rows or open points that settle it, or ${l.notApplicable[0]} and why)`);
+      continue;
+    }
+    const na = l.notApplicable.find((w) => lower(row.answer).startsWith(lower(w)));
+    if (na && !row.answer.slice(na.length).trim()) err(`${at}: "${concern}" is marked ${na} with no reason`);
+    if (pointIds) {
+      for (const id of openPointIdsIn(row.answer)) {
+        if (!pointIds.has(id)) err(`${at}: ${id} is not in the open points`);
+      }
+    }
+  }
+  return findings;
 }
 
 export function checkDesign(doc: DesignDoc, models: Model[], opts: DesignCheckOptions = {}): Finding[] {
@@ -313,5 +396,6 @@ export function checkDesign(doc: DesignDoc, models: Model[], opts: DesignCheckOp
       );
     }
   }
+  findings.push(...checkConcerns(doc));
   return findings;
 }

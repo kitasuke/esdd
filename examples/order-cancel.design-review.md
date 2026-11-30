@@ -43,6 +43,20 @@ N1, N2) has no IR place and is carried in the PRD frame's `questions`.
 | N1 | note | spec owner | The API refuses a caller who did not place the order. Can the screen reach that case? | No: the list shows only the customer's own orders | none |
 | N2 | note | spec owner | Thread 1 (open): can staff cancel for the customer from the support tool? | Out of scope: add to `non_goals` | the PRD's users |
 
+## Concerns
+
+The same table a design doc carries, filled from the design doc under review
+([docs/pdd.md](../docs/pdd.md#reviewing-a-design-doc)); `npm run check -- --concerns` checks it.
+
+| Concern | Finding |
+| --- | --- |
+| Concurrent requests | pack and cancel run in one transaction with a row lock; a second cancel meets the unique `order_id` (Q6, W1) |
+| Unauthenticated requests | n/a: every call in the design is made by the signed-in customer or the warehouse |
+| Lost responses | the refund job retries 5 times and leaves the order `refund_pending`; what it shows after that is Q2 |
+| Undocumented errors | the refund job retries whatever the provider returns; the design names no error, so Q2 covers the end state |
+| Tightening switches | n/a: nothing is switched on |
+| Terms | "Canceled" and "Refund in progress" are Q2's proposal; no other new word |
+
 ## Carried in the PRD frame
 
 Q9, N1 and N2 have no IR place, so no check finds them. They go into the frame's `questions`, which

@@ -58,8 +58,12 @@ prd-review passes these. Ask for any that are missing:
    thinly documented external API is asked about when the design doc does not say it was tried on the
    provider's test environment; who decides it can be the provider. What the design doc says about
    existing data (a column is empty, a value is never set) is checked against the code that writes it
-6. Hand back to prd-review: the questions, the statements taken with their locations, how each
-   thread was read, the design doc's version and the time of its newest comment
+6. Fill the concerns table ([docs/pdd.md](../../docs/pdd.md#reviewing-a-design-doc)): one row per
+   concern, each saying what the design doc does about it, the question that asks it, or `n/a:` and why.
+   A design doc's own concerns table is a claim to check, not the answer. A row you cannot fill is a
+   question
+7. Hand back to prd-review: the questions, the statements taken with their locations, how each
+   thread was read, the concerns table, the design doc's version and the time of its newest comment
 
 ## Do not
 
