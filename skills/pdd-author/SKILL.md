@@ -40,7 +40,9 @@ the PRD's loop. Link the finished doc from the PRD (prd-author's step 5).
    counts or breakdowns, so write every kind that needs them to the same record. A lookup by a value:
    list every place that stores the value and check which can be searched before choosing. A value
    that must equal an existing calculation: read every implementation of it (per tenant too), map
-   each to the new value, and gate the release on a comparison with real data for each distinct rule. A decision this part makes that the
+   each to the new value, and gate the release on a comparison with real data for each distinct rule. A call
+   to another service from inside a request the user has not signed in to: check each downstream
+   permission against that request's identity, not the caller's. A decision this part makes that the
    IR folds into the user's event: propose the split as a question for the owner; do not reshape the
    IR here ([docs/pdd.md](../../docs/pdd.md#writing-a-design-doc), step 1)
 2. With a doc per part, write an IR item's rows only in the doc of the part that decides its outcome;
@@ -59,7 +61,9 @@ the PRD's loop. Link the finished doc from the PRD (prd-author's step 5).
 4. Where layers differ (the database allows what the API refuses), say which one the user meets,
    or list it as an open point
 5. Add rows for what changes outside the feature: values managed by hand or by an admin,
-   migrations of existing items, cascading deletes
+   migrations of existing items, cascading deletes. A switch that tightens access also covers the
+   sessions and credentials issued before it, which way it falls when its value cannot be read, and
+   the tests and scripts on the old path
 6. Keep open points in one list, each with a proposal and who decides. Ids are unique across the
    design docs of one PRD (continue the PRD's question ids for the owner's points, and the other docs'
    ids for the implementation team's)
