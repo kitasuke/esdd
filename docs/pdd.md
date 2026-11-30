@@ -357,6 +357,15 @@ screen lists only the user's own notes, so it cannot reach that"), so a reviewer
    searched (an indexed column, or encrypted data that cannot be) before choosing. The same value
    often lives in more than one component. In one trial, a draft chose an encrypted, unsearchable
    copy and missed an indexed table elsewhere that the team's design used.
+   A design that promises the same value as an existing calculation (a screen that shows the
+   figure a payslip uses) reads every implementation of that calculation, not a sample: when the
+   rule is implemented per tenant, find every place that builds the output and read each one. Write
+   a table from each implementation to the new value, and make a comparison on real, closed data the
+   condition for release, once for each implementation whose rule differs; tests on fixtures only
+   check the implementations the author read. In one trial, a draft read some of eight per-tenant
+   implementations, wrote that one rule held for every tenant, and missed the one tenant that kept
+   part of the value out of the total; the team's design had the per-tenant table and gated the
+   release on a comparison with the real output.
    Check also that a decision this part makes has its own event in the IR. When the IR folds the
    answer into the user's event (`tap_checkout_ok`, `tap_checkout_refused`, both by the customer),
    no row can name the cells this part backs. The split ([usecase-ir.md](usecase-ir.md), "A decision

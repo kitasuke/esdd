@@ -38,7 +38,9 @@ the PRD's loop. Link the finished doc from the PRD (prd-author's step 5).
    API: check whether the client reads it as one item or a list. An item that relies on an existing
    path: check that the path keeps the value; one that only overwrites a column cannot back history,
    counts or breakdowns, so write every kind that needs them to the same record. A lookup by a value:
-   list every place that stores the value and check which can be searched before choosing. A decision this part makes that the
+   list every place that stores the value and check which can be searched before choosing. A value
+   that must equal an existing calculation: read every implementation of it (per tenant too), map
+   each to the new value, and gate the release on a comparison with real data for each distinct rule. A decision this part makes that the
    IR folds into the user's event: propose the split as a question for the owner; do not reshape the
    IR here ([docs/pdd.md](../../docs/pdd.md#writing-a-design-doc), step 1)
 2. With a doc per part, write an IR item's rows only in the doc of the part that decides its outcome;
