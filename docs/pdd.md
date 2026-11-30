@@ -390,6 +390,13 @@ consequence is right, stay with the reviewer.
    implementations, wrote that one rule held for every tenant, and missed the one tenant that kept
    part of the value out of the total; the team's design had the per-tenant table and gated the
    release on a comparison with the real output.
+   A design that calls another service from inside a request the user has not signed in to yet (a
+   sign-in step that sends an email) checks each permission downstream against that request's
+   identity: the caller's identity travels with the call, so what the calling service may read does
+   not decide it. When the anonymous identity is refused, the design says which identity it calls
+   as. In one trial, a draft sent the sign-in email through a service that could not read the
+   recipient's address for an anonymous request, so every send would have been refused; the team's
+   design had covered this from its first version.
    Check also that a decision this part makes has its own event in the IR. When the IR folds the
    answer into the user's event (`tap_checkout_ok`, `tap_checkout_refused`, both by the customer),
    no row can name the cells this part backs. The split ([usecase-ir.md](usecase-ir.md), "A decision
@@ -408,7 +415,14 @@ consequence is right, stay with the reviewer.
    the layers differ (the database allows what the API refuses), the row says which one the user
    meets and why the other differs, or the difference is an open point
 4. **Cover what changes outside the feature.** Values managed by hand or by an admin, migrations of
-   existing items, deletions that cascade: a row each for what users see when they happen
+   existing items, deletions that cascade: a row each for what users see when they happen. A switch
+   that tightens access (a second factor made mandatory, a permission narrowed) gets a row or an open
+   point for each of three things: what happens to sessions, tokens and credentials issued before it
+   (and when and how they stop working, if they keep working); which way it falls when its value
+   cannot be read (and how that window is watched, if it falls open); and what happens to existing
+   tests, scripts and test accounts that use the old path. In one trial, both the drafted design doc
+   and the review of the team's earlier version missed the first two; the team added them during
+   implementation
 5. **Keep open points in one list.** One per unit of work rather than per row, each with a proposal and who decides, in the doc rather than
    only in comment threads, and each resolved thread's decision written into the body. Ids are
    unique across the design docs of one PRD: the owner's points continue the PRD's question ids, and

@@ -50,7 +50,11 @@ prd-review passes these. Ask for any that are missing:
    must-ask. Ids continue the round's list. A question with an IR place carries its `TBD` there. A
    question with no IR place goes in the report so it is not lost; the spec owner's also go in the
    PRD frame's `questions` when there is a frame, with their id and severity, and the implementation
-   team's do not
+   team's do not. A design doc with a switch that tightens access is asked about the sessions issued
+   before it, which way it falls when its value cannot be read, and the tests and scripts on the old
+   path, when it does not say; one that calls another service from inside a request the user has not
+   signed in to is checked for each downstream permission under that request's identity
+   ([docs/pdd.md](../../docs/pdd.md#writing-a-design-doc), steps 1 and 4)
 6. Hand back to prd-review: the questions, the statements taken with their locations, how each
    thread was read, the design doc's version and the time of its newest comment
 
