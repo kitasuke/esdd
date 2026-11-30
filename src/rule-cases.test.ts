@@ -112,6 +112,14 @@ ${existing}`);
       expect.stringContaining("existing needs at least one ref of kind state"),
     ]);
   });
+
+  it("rejects an axis with fewer than two conditions", () => {
+    const one = `inputs:
+  - { id: card fetch, kind: option, conditions: [loaded] }`;
+    expect(messagesOf(check(REGION(one, STATE_REF)), "region")).toEqual([
+      expect.stringContaining('axis "card fetch" needs the region\'s existing states as its conditions'),
+    ]);
+  });
 });
 
 describe("existing (shape)", () => {
