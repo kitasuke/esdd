@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it } from "vitest";
 import { configure } from "./config.ts";
-import { checkConcerns, checkDesign, openPointIdsIn, parseDesignDoc, refsIn } from "./design.ts";
+import { checkConcerns, checkDesign, checkReportConcerns, openPointIdsIn, parseDesignDoc, refsIn } from "./design.ts";
 import { parseIR } from "./parse.ts";
 import type { Model } from "./types.ts";
 
@@ -204,9 +204,33 @@ describe("checkConcerns", () => {
     ]);
   });
 
-  it("reads a review report that has no open points table, matching the concern at the start of the cell", () => {
-    const report = ["# Review", "", "## Concerns", "", "| Concern | Finding |", "| - | - |", ...all.map((l) => l.replace("| Terms |", "| Terms (glossary) |")), ""].join("\n");
-    expect(checkConcerns(parseDesignDoc(report))).toEqual([]);
+  const report = (opts: { concurrent?: string; questions?: boolean; quoted?: boolean } = {}) =>
+    [
+      "# Review",
+      "",
+      ...(opts.questions === false ? [] : ["## Questions", "", "| Id | Question |", "| - | - |", "| Q1 | Who wins? |", "| W1 | What shows? |", ""]),
+      ...(opts.quoted ? ["## The doc's open points", "", "| Id | Proposal | Who decides |", "| - | - | - |", "| O1 | lock | implementation team |", ""] : []),
+      "## Concerns",
+      "",
+      "| Concern | Finding |",
+      "| - | - |",
+      ...all.map((l) => (l.includes("Concurrent") && opts.concurrent ? `| Concurrent requests | ${opts.concurrent} |` : l.replace("| Terms |", "| Terms (glossary) |"))),
+      "",
+    ].join("\n");
+
+  it("reads a review report, matching the concern at the start of the cell", () => {
+    expect(checkReportConcerns(report())).toEqual([]);
+  });
+
+  it("checks the ids a report's answers cite against its question list, not a quoted open points table", () => {
+    expect(checkReportConcerns(report({ concurrent: "two tabs (Q1, W1)", quoted: true }))).toEqual([]);
+    expect(checkReportConcerns(report({ concurrent: "the lock (O1, Q7)", quoted: true })).map((f) => f.message)).toEqual([
+      expect.stringMatching(/O1 is not in the question list$/),
+      expect.stringMatching(/Q7 is not in the question list$/),
+    ]);
+    expect(checkReportConcerns(report({ concurrent: "two tabs (Q1)", questions: false })).map((f) => f.message)).toEqual([
+      expect.stringMatching(/Q1 is not in the question list \(no "Questions" table\)$/),
+    ]);
   });
 });
 
