@@ -476,6 +476,12 @@ function nodeSteps(model: Model, node: TraceNode): string[] {
 
 const AUTOMATED: readonly PlanLayer[] = ["e2e", "integration", "backend", "unit"];
 
+/** Case nodes the checklist cannot render: neither an IR node nor an impact entry (--plan reports them) */
+export function unknownCaseNodes(model: Model, doc: PlanDoc | undefined, ctx: PlanContext = {}): string[] {
+  const known = new Set([...enumerateNodes(model).map((n) => n.id), ...(doc?.impact ?? []).map((m) => m.id)]);
+  return [...new Set(resolveCases(model, doc, ctx).map((c) => c.node).filter((id) => !known.has(id)))];
+}
+
 /**
  * The checklist: what a person runs or looks at first (manual cases with their steps rendered from the IR,
  * then the impact checks), then the automated cases as the tags their tests must carry
@@ -496,7 +502,8 @@ export function renderChecklist(model: Model, doc: PlanDoc | undefined, ctx: Pla
   if (manual.length > 0) {
     out.push("## Manual", "");
     for (const c of manual) {
-      const node = all.get(c.node)!;
+      const node = all.get(c.node);
+      if (!node) continue;
       out.push(`- [ ] \`${uc}__${c.node}\` ${node.label}${meta(c)}`);
       if (c.reason) out.push(`  - Why manual: ${c.reason}`);
       for (const s of nodeSteps(model, node)) out.push(`  - ${s}`);

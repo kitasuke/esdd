@@ -248,7 +248,8 @@ export function parseManualRuns(text: string, source: string): TestCaseResult[] 
     for (const key of ["tag", "by", "evidence"]) {
       if (typeof r[key] !== "string" || r[key].trim() === "") throw new Error(`${at}: ${key} is required`);
     }
-    const status = MANUAL_RESULTS[String(r["result"])];
+    const result = String(r["result"]);
+    const status = Object.hasOwn(MANUAL_RESULTS, result) ? MANUAL_RESULTS[result] : undefined;
     if (!status) throw new Error(`${at}: result must be one of ${Object.keys(MANUAL_RESULTS).join(" | ")}`);
     if (!/^\d{4}-\d{2}-\d{2}/.test(String(r["at"] ?? ""))) throw new Error(`${at}: at must start with YYYY-MM-DD`);
     return { layer: "manual", source, classname: "manual", name: `${r["tag"]} (${r["by"]}, ${r["at"]})`, status };
@@ -973,7 +974,8 @@ export function runTrace(
       });
     }
 
-    if (n.critical && layers.e2e === undefined && reason === undefined) {
+    // a plan that leaves e2e out gave the critical scenario another layer, which trace-plan holds it to
+    if (n.critical && layers.e2e === undefined && reason === undefined && (planned === undefined || planned.includes("e2e"))) {
       findings.push({
         level: "warn",
         check: "trace-critical",

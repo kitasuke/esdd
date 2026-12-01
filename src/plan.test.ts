@@ -3,7 +3,7 @@ import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 import { parse, stringify } from "yaml";
 import { parseIR } from "./parse.ts";
-import { type PlanContext, parsePlan, plannedNodes, renderChecklist, resolveCases, routingWorkOf, runPlanChecks, tracePlan } from "./plan.ts";
+import { type PlanContext, parsePlan, plannedNodes, renderChecklist, resolveCases, routingWorkOf, runPlanChecks, tracePlan, unknownCaseNodes } from "./plan.ts";
 import { checkTagCoverage, type Layer, parseJUnit, parseManualRuns, parseOutcomeMarkers, runTrace, type TestCaseResult } from "./trace.ts";
 import type { Finding, Model } from "./types.ts";
 
@@ -335,6 +335,12 @@ describe("plan: checklist", () => {
     expect(text).not.toContain("- backend:");
   });
 
+  it("names a manual case whose node the IR does not have, and renders the rest without it", () => {
+    const { doc } = parsePlan(examplePlan((d) => d.cases.push({ node: "SC-099", layer: "manual", reason: "typo of SC-003" })));
+    expect(unknownCaseNodes(orderCancel(), doc, exampleContext())).toEqual(["SC-099"]);
+    expect(renderChecklist(orderCancel(), doc, exampleContext())).not.toContain("SC-099");
+  });
+
   it("renders the method's routing alone when there is no plan", () => {
     const text = renderChecklist(orderCancel(), undefined);
     expect(text).not.toContain("## Manual");
@@ -401,6 +407,20 @@ describe("plan: the trace follows the plan", () => {
     ]);
   });
 
+  it("does not ask for an E2E result of a critical scenario the plan moved off e2e", () => {
+    const offE2e = (d: Record<string, any>) => {
+      d.omitted_layers = { e2e: "no E2E runner on this client" };
+      d.cases = d.cases.map((c: Record<string, any>) =>
+        c.node === "SC-001" || c.node === "SC-002" ? { node: c.node, layer: "manual", reason: "checked by hand on staging" } : c,
+      );
+    };
+    const { findings } = trace(results().filter((t) => t.layer !== "e2e"), offE2e);
+    expect(findings.filter((f) => f.check === "trace-critical")).toEqual([]);
+    expect(messages(findings, "trace-plan")).toContain(
+      "SC-001 (an order progresses to delivered): the plan has a manual case, but no manual run is recorded (--results manual=<runs.yaml>)",
+    );
+  });
+
   it("asks no negative control of a node confirmed only by a manual run", () => {
     const { findings } = trace([...results(), ...manual()]);
     expect(findings.filter((f) => f.check === "trace-nc" && f.message.startsWith("IMP-001"))).toEqual([]);
@@ -425,6 +445,7 @@ describe("plan: manual runs", () => {
       parseManualRuns(stringify({ manual_runs: [{ tag: "UC-X__SC-001", result: "pass", by: "qa", at: "2026-12-01", evidence: "e", ...r }] }), "runs.yaml");
     expect(run({ evidence: "" })).toThrow("runs.yaml: manual_runs[0]: evidence is required");
     expect(run({ result: "ok" })).toThrow("result must be one of pass | fail | blocked");
+    expect(run({ result: "toString" })).toThrow("result must be one of pass | fail | blocked");
     expect(run({ at: "yesterday" })).toThrow("at must start with YYYY-MM-DD");
   });
 
