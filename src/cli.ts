@@ -86,7 +86,7 @@ import {
   renderQuestions,
 } from "./prd.ts";
 import { checkRouting } from "./routing.ts";
-import { parsePlan, type PlanDoc, renderChecklist, resolveCases, type RoutingWork, routingWorkOf, runPlanChecks, tracePlan } from "./plan.ts";
+import { parsePlan, type PlanDoc, renderChecklist, resolveCases, type RoutingWork, routingWorkOf, runPlanChecks, tracePlan, unknownCaseNodes } from "./plan.ts";
 import { parseSteps, runStepsChecks } from "./steps.ts";
 import { suggestPaths } from "./paths.ts";
 import {
@@ -653,7 +653,13 @@ async function main(): Promise<void> {
         console.error(`cannot render a checklist: ${file}: ${doc ? `the IR of ${doc.plan} is not among the inputs` : findings.map((f) => f.message).join(" / ")}`);
         process.exit(2);
       }
-      pages.push(renderChecklist(model, doc, { untested: untestedOf.get(doc.plan), routingWork: loadPlanRouting(file, doc) }));
+      const ctx = { untested: untestedOf.get(doc.plan), routingWork: loadPlanRouting(file, doc) };
+      const unknown = unknownCaseNodes(model, doc, ctx);
+      if (unknown.length > 0) {
+        console.error(`cannot render a checklist: ${file}: the plan's cases name ${unknown.join(", ")}, which the IR does not have (run --plan without --checklist for the checks)`);
+        process.exit(2);
+      }
+      pages.push(renderChecklist(model, doc, ctx));
     }
     process.stdout.write(pages.join("\n---\n\n"));
     return;
