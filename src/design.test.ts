@@ -49,6 +49,7 @@ const CONCERNS = `
 | Undocumented errors | n/a: no external call |
 | Tightening switches | n/a: nothing is switched on |
 | Done once | n/a: nothing is set up once and kept; each screen reads the order when it opens |
+| Periodic jobs | n/a: nothing runs on a schedule; the refund job runs once per cancellation |
 | Terms | checked against the glossary |
 `;
 

@@ -72,6 +72,9 @@ export const DEFAULT_DESIGN_LABELS: DesignDocLabels = {
     // an action done once (draw, subscribe, register, fetch and keep): what rebuilds or clears the thing it
     // acts on (a screen, a map, a connection, a cache), and what does it again
     "Done once",
+    // a job that runs on a schedule: a run that lasts as long as the interval makes the scheduler skip or
+    // overlap the next one, and a failed run waits for the next tick
+    "Periodic jobs",
     // names and wording checked against the project's glossary
     "Terms",
   ],

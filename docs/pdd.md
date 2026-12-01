@@ -341,7 +341,8 @@ written about each one did not stop the next draft from missing it: in a run of 
 or more of them in five cases (the race on a counter, the identity of an anonymous call, the
 leftovers of a lost response, the errors a provider does not document, which environments allow a
 test value, the glossary). A later draft drew a map overlay once and missed that the map is rebuilt
-under it, which a review of the same feature caught. So the doc answers each one in a table,
+under it, which a review of the same feature caught. Another draft and its review both gave a job run
+by a one-minute schedule a 58-second run, and the scheduler skipped every other run. So the doc answers each one in a table,
 one row per concern, and the check refuses a missing row:
 
 | Concern | Answer |
@@ -352,6 +353,7 @@ one row per concern, and the check refuses a missing row:
 | Undocumented errors | an external service returns an error its documentation does not list |
 | Tightening switches | a switch that tightens access: what was issued before it, the side it falls to when it cannot be read, the environments that allow test values (listed as allowed, not only production refused) |
 | Done once | an action done once (draw, subscribe, register, fetch and keep): what rebuilds or clears the thing it acts on (a screen, a map, a connection, a cache), and what does it again |
+| Periodic jobs | a job that runs on a schedule: how long a run lasts against the interval (a scheduler skips or overlaps the next run), and what a failed run leaves until the next one |
 | Terms | the names and wording, checked against the project's glossary |
 
 An answer is the decision, the rows and open points that settle it, or `n/a:` and why. A team adds or

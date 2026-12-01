@@ -56,6 +56,7 @@ The same table a design doc carries, filled from the design doc under review
 | Undocumented errors | the refund job retries whatever the provider returns; the design names no error, so Q2 covers the end state |
 | Tightening switches | n/a: nothing is switched on |
 | Done once | n/a: nothing is set up once and kept; each screen reads the order when it opens |
+| Periodic jobs | n/a: nothing runs on a schedule; the refund job runs once per cancellation |
 | Terms | "Canceled" and "Refund in progress" are Q2's proposal; no other new word |
 
 ## Carried in the PRD frame
