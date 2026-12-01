@@ -20,7 +20,8 @@ function checkTable(doc: string): string[] {
 
 /** The fenced code blocks of a document with the given info string */
 function codeBlocks(doc: string, lang: string): string[] {
-  return [...read(doc).matchAll(new RegExp("^```" + lang + "\\n([\\s\\S]*?)^```", "gm"))].map((m) => m[1]!);
+  // a fence may be indented under a list item (as in the skills' steps)
+  return [...read(doc).matchAll(new RegExp("^[ \\t]*```" + lang + "\\n([\\s\\S]*?)^[ \\t]*```", "gm"))].map((m) => m[1]!);
 }
 
 describe("docs: check tables match the checks the code reports", () => {
@@ -114,5 +115,34 @@ describe("docs: relative links and anchors resolve", () => {
       else if (anchor && file.endsWith(".md") && !anchorsOf(file).has(anchor)) broken.push(`${target} (no such heading)`);
     }
     expect(broken).toEqual([]);
+  });
+});
+
+describe("docs: skills", () => {
+  const skills = readdirSync(join(root, "skills"), { withFileTypes: true })
+    .filter((e) => e.isDirectory())
+    .map((e) => e.name);
+
+  it.each(skills)("%s has a name matching its directory and a description", (skill) => {
+    const front = read(`skills/${skill}/SKILL.md`).match(/^---\n([\s\S]*?)\n---/)?.[1] ?? "";
+    expect(front.match(/^name: (.+)$/m)?.[1]).toBe(skill);
+    expect(front.match(/^description: (.+)$/m)?.[1]?.length ?? 0).toBeGreaterThan(80);
+  });
+
+  it("skills/README.md and the README list every skill", () => {
+    for (const skill of skills) {
+      expect(read("skills/README.md")).toContain(`](${skill}/SKILL.md)`);
+      expect(read("README.md")).toContain(`](skills/${skill}/SKILL.md)`);
+    }
+  });
+
+  it.each(skills)("%s runs only options the CLI has", (skill) => {
+    const known = new Set([...read("src/cli.ts").matchAll(/a === "(--[a-z-]+)"/g)].map((m) => m[1]!));
+    const used = codeBlocks(`skills/${skill}/SKILL.md`, "bash")
+      .join("\n")
+      .split("\n")
+      .filter((line) => /npm run check|node src\/cli\.ts|^\s+--/.test(line))
+      .flatMap((line) => [...line.matchAll(/(?:^|\s)(--[a-z][a-z-]*)/g)].map((m) => m[1]!));
+    expect(used.filter((o) => !known.has(o))).toEqual([]);
   });
 });
