@@ -6,7 +6,8 @@
 //   - the open points: unique ids, each with a proposal and who decides
 //   - coverage: every IR item has a row or is named elsewhere in the doc (left to another part, no row)
 //   - the concerns: one answered row per concern a design misses when nobody asks (concurrent requests,
-//     unauthenticated requests, lost responses, ...). A review report carries the same table (--concerns)
+//     unauthenticated requests, lost responses, ...). A review report carries the same table (--concerns),
+//     and the ids its answers cite are in the report's own question list
 // The doc stays in the team's own template; only the headings and markers are read, and a project names
 // them in its own words (config designDoc).
 
@@ -33,6 +34,8 @@ export interface DesignDocLabels {
   implementationDeciders: string[];
   /** Headings of the concerns section */
   concernHeadings: string[];
+  /** Headings of a review report's question list, whose ids the report's concerns answers cite */
+  questionHeadings: string[];
   /**
    * The concerns every design doc and review answers, one row each, matched at the start of the first cell
    * (case-insensitively). Empty, the concerns section is not required
@@ -53,6 +56,7 @@ export const DEFAULT_DESIGN_LABELS: DesignDocLabels = {
   openPointId: "[A-Z]{1,2}\\d+",
   implementationDeciders: ["implementation team"],
   concernHeadings: ["Concerns"],
+  questionHeadings: ["Questions"],
   concerns: [
     // two requests at once against a count, a limit or a unique value: read-then-compare needs a lock
     "Concurrent requests",
@@ -263,7 +267,7 @@ export interface DesignCheckOptions {
  * points that settle it, or a not-applicable word and the reason). Open point ids an answer names are in
  * the list when the doc has one. A review report carries the same table about the doc it reviews
  */
-export function checkConcerns(doc: DesignDoc): Finding[] {
+export function checkConcerns(doc: DesignDoc, cited?: { ids: Set<string>; list: string }): Finding[] {
   const l = labels();
   const findings: Finding[] = [];
   const err = (message: string) => findings.push({ level: "error", check: "design-concerns", message });
@@ -275,7 +279,7 @@ export function checkConcerns(doc: DesignDoc): Finding[] {
     return findings;
   }
   const lower = (s: string) => s.toLowerCase();
-  const pointIds = doc.openPoints ? new Set(doc.openPoints.points.map((p) => p.id)) : null;
+  const known = cited ?? (doc.openPoints ? { ids: new Set(doc.openPoints.points.map((p) => p.id)), list: "the open points" } : null);
   for (const concern of l.concerns) {
     const row = doc.concerns.rows.find((r) => lower(r.concern).startsWith(lower(concern)));
     if (!row) {
@@ -289,13 +293,30 @@ export function checkConcerns(doc: DesignDoc): Finding[] {
     }
     const na = l.notApplicable.find((w) => lower(row.answer).startsWith(lower(w)));
     if (na && !row.answer.slice(na.length).trim()) err(`${at}: "${concern}" is marked ${na} with no reason`);
-    if (pointIds) {
+    if (known) {
       for (const id of openPointIdsIn(row.answer)) {
-        if (!pointIds.has(id)) err(`${at}: ${id} is not in the open points`);
+        if (!known.ids.has(id)) err(`${at}: ${id} is not in ${known.list}`);
       }
     }
   }
   return findings;
+}
+
+/**
+ * A review report's concerns table. The ids its answers cite are the report's own questions, not a table
+ * that happens to sit under an open-points heading (a report may quote the reviewed doc's list)
+ */
+export function checkReportConcerns(source: string): Finding[] {
+  const l = labels();
+  const q = tableUnder(source.split(/\r?\n/), l.questionHeadings);
+  const ids = new Set<string>();
+  if (q?.table) {
+    const found = q.table.header.findIndex((h) => l.idHeaders.some((n) => h.toLowerCase() === n.toLowerCase()));
+    const col = found >= 0 ? found : 0;
+    for (const r of q.table.rows) if (r.cells[col]) ids.add(r.cells[col]!);
+  }
+  const list = q?.table ? "the question list" : `the question list (no ${l.questionHeadings.map((h) => `"${h}"`).join(" or ")} table)`;
+  return checkConcerns(parseDesignDoc(source), { ids, list });
 }
 
 export function checkDesign(doc: DesignDoc, models: Model[], opts: DesignCheckOptions = {}): Finding[] {

@@ -64,7 +64,7 @@ import { checkScope, coveredCells, inputConditions, runChecks } from "./checks.t
 import { loadObservationNames } from "./definitions.ts";
 import { renderDigest } from "./digest.ts";
 import { checkApproved, escalatePending } from "./approval.ts";
-import { checkConcerns, checkDesign, parseDesignDoc } from "./design.ts";
+import { checkDesign, checkReportConcerns, parseDesignDoc } from "./design.ts";
 import { existsSync } from "node:fs";
 import { configure, type EsddConfig } from "./config.ts";
 import { parseIR } from "./parse.ts";
@@ -426,7 +426,7 @@ function runDesign(args: Args, docPath: string): void {
 /** --concerns: each review report's concerns table is checked on its own */
 function runConcerns(files: string[], json: boolean): void {
   const results = files.map((file) => {
-    const findings = checkConcerns(parseDesignDoc(readOrExit(file)));
+    const findings = checkReportConcerns(readOrExit(file));
     return { file, ok: findings.length === 0, findings };
   });
   if (json) {

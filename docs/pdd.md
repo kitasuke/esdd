@@ -226,7 +226,7 @@ unchanged; these steps add what is specific to a design doc.
    The report adds, per design doc, its version and the time of its newest comment, the statements
    taken with their locations, how each thread was read, and the [concerns table](#writing-a-design-doc)
    filled from the doc under review (`npm run check -- --concerns <report.md>` checks that every
-   concern has a row and an answer). A row the doc gives no answer for is a question. With several design docs, it also
+   concern has a row and an answer, and that every id an answer cites is on the report's question list). A row the doc gives no answer for is a question. With several design docs, it also
    lists the IR items that no design doc backs or names as left to another part: a gap between the
    parts that no single doc shows
 6. **Before approval,** re-read every source's edit time and look for threads newer than the newest
