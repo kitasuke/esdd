@@ -530,6 +530,10 @@ which scenarios to include (all of them for integration tests, `critical: true` 
 for E2E), priority, environment. Because behavior lives in one place, a spec change
 has exactly one place to fix.
 
+The [test plan](test-plan.md) is the target IR of the test layers. The layer the method gives
+each node is derived, so the plan holds only what the method leaves open (priority, environment,
+manual cases, left-out layers, impact), checked by `--plan` against the IR.
+
 The [generation decision record](generation.md#generation-decision-records) is the
 target IR for generated implementation code — same contract: selections, references,
 and undecided points; no behavior, no code.
