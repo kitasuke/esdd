@@ -11,7 +11,8 @@ integration level on a mobile app, which observations need a person and why, whi
 leaves out, and where else the change shows. The plan is the
 [target IR](pipeline.md#target-irs--decisions-only-never-behavior) of the test layers: decisions
 and references only, never behavior. `--plan` checks it against the IR, and `--checklist` renders
-the method's routing and the plan's decisions together for the people who run or review the tests.
+the method's routing and the plan's decisions together for the people who run or review the tests. The
+[test-plan skill](../skills/test-plan/SKILL.md) runs the steps: plan, checklist, manual runs, trace.
 
 ```
 approved UseCase IR ── the method's routing (derived) ─┐

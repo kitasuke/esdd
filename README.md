@@ -218,8 +218,8 @@ confidence. See [docs/generation.md](docs/generation.md#what-a-project-provides)
 ## Skills
 
 [skills/](skills/) holds agent skills that run the method: [prd-review](skills/prd-review/SKILL.md),
-[pdd-review](skills/pdd-review/SKILL.md), [prd-author](skills/prd-author/SKILL.md) and
-[pdd-author](skills/pdd-author/SKILL.md). They are thin; the method stays in `docs/`.
+[pdd-review](skills/pdd-review/SKILL.md), [prd-author](skills/prd-author/SKILL.md),
+[pdd-author](skills/pdd-author/SKILL.md) and [test-plan](skills/test-plan/SKILL.md). They are thin; the method stays in `docs/`.
 [skills/README.md](skills/README.md) says how they call each other.
 
 ## Single-file build
