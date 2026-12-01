@@ -12,7 +12,8 @@
 //   node src/cli.ts --design <design-doc.md> <ir.yaml> [<ir.yaml> ...]
 //   node src/cli.ts --concerns <review.md> [<review.md> ...]
 //   node src/cli.ts --routing <routing.yaml> [<routing.yaml> ...]
-//   node src/cli.ts <ir.yaml> --plan <plan.yaml> [--checklist]
+//   node src/cli.ts <ir.yaml> --plan <plan.yaml> [--trace <trace.yaml>] [--checklist]
+//   node src/cli.ts <ir.yaml> --checklist [--trace <trace.yaml>]
 //   any of the above with --config <config.ts> (the project configuration, src/config.ts)
 //
 // --bindings checks a locator/literal contract (docs/bindings.md).
@@ -51,9 +52,10 @@
 // --concerns checks only the concerns table, in a design doc review (docs/pdd.md "Reviewing a design doc").
 // --routing checks routing files (docs/routing.md): which platforms a change has work on, in what
 // order; platform names come from the configuration's routing field.
-// --plan checks a test plan against the IR passed alongside (docs/test-plan.md): every node the trace asks
-// about is routed to a layer the method allows, or excluded with a reason. With --checklist it prints the
-// checklist instead: one line per case, manual cases with their steps rendered from the IR.
+// --plan checks a test plan against the IR passed alongside (docs/test-plan.md). The method's routing is
+// derived from the IR; the plan holds only the decisions it leaves open, and --trace supplies the untested
+// declarations. --checklist prints the checklist instead (from the IR alone when no plan is passed):
+// manual cases with their steps rendered from the IR, impact checks, then the automated cases' tags.
 //
 // Exit codes: 0 = no errors / 1 = errors (with --strict, warns too) / 2 = invalid input
 
@@ -83,7 +85,7 @@ import {
   renderQuestions,
 } from "./prd.ts";
 import { checkRouting } from "./routing.ts";
-import { parsePlan, renderChecklist, runPlanChecks } from "./plan.ts";
+import { parsePlan, type PlanDoc, renderChecklist, resolveCases, type RoutingWork, routingWorkOf, runPlanChecks } from "./plan.ts";
 import { parseSteps, runStepsChecks } from "./steps.ts";
 import { suggestPaths } from "./paths.ts";
 import {
@@ -332,6 +334,28 @@ function readOrExit(file: string): string {
     return readFileSync(resolveInput(file), "utf8");
   } catch (e) {
     console.error(`cannot read ${file}: ${(e as Error).message}`);
+    process.exit(2);
+  }
+}
+
+/** trace.yaml's untested per usecase, read for the plan and the checklist (malformed files are reported by the trace run) */
+function loadUntested(files: string[]): Map<string, Record<string, string> | undefined> {
+  const out = new Map<string, Record<string, string> | undefined>();
+  for (const file of files) {
+    const { doc } = parseTrace(readOrExit(file));
+    if (doc) out.set(doc.trace, doc.untested);
+  }
+  return out;
+}
+
+/** The work items of the routing file a plan names, read relative to the plan; undefined when it names none */
+function loadPlanRouting(planFile: string, doc: PlanDoc): RoutingWork[] | undefined {
+  if (!doc.routing) return undefined;
+  const path = join(dirname(resolveInput(planFile)), doc.routing);
+  try {
+    return routingWorkOf(parseYaml(readFileSync(path, "utf8")));
+  } catch (e) {
+    console.error(`cannot read the routing file of ${planFile}: ${(e as Error).message.split("\n")[0]}`);
     process.exit(2);
   }
 }
@@ -595,11 +619,7 @@ async function main(): Promise<void> {
   }
 
   if (args.checklist) {
-    // no checks here (run --plan without --checklist first); each plan is rendered against its IR
-    if (args.plans.length === 0) {
-      console.error("--checklist takes the test plan from --plan <plan.yaml>");
-      process.exit(2);
-    }
+    // no checks here (run --plan without --checklist first). With no plan, the method's routing alone is rendered
     const byUsecase = new Map<string, Model>();
     for (const file of args.files) {
       const { model, findings } = parseIR(readOrExit(file));
@@ -609,7 +629,11 @@ async function main(): Promise<void> {
       }
       byUsecase.set(model.ir.usecase, model);
     }
+    const untestedOf = loadUntested(args.traces);
     const pages: string[] = [];
+    if (args.plans.length === 0) {
+      for (const model of byUsecase.values()) pages.push(renderChecklist(model, undefined, { untested: untestedOf.get(model.ir.usecase) }));
+    }
     for (const file of args.plans) {
       const { doc, findings } = parsePlan(readOrExit(file));
       const model = doc ? byUsecase.get(doc.plan) : undefined;
@@ -617,14 +641,14 @@ async function main(): Promise<void> {
         console.error(`cannot render a checklist: ${file}: ${doc ? `the IR of ${doc.plan} is not among the inputs` : findings.map((f) => f.message).join(" / ")}`);
         process.exit(2);
       }
-      pages.push(renderChecklist(doc, model));
+      pages.push(renderChecklist(model, doc, { untested: untestedOf.get(doc.plan), routingWork: loadPlanRouting(file, doc) }));
     }
     process.stdout.write(pages.join("\n---\n\n"));
     return;
   }
 
-  if ((args.traces.length > 0 || args.scenarios) && args.results.length === 0) {
-    console.error("--trace / --scenarios must be passed together with --results (the JUnit XML of the tests that ran)");
+  if (((args.traces.length > 0 && args.plans.length === 0) || args.scenarios) && args.results.length === 0) {
+    console.error("--trace / --scenarios must be passed together with --results (the JUnit XML of the tests that ran), or --trace with --plan");
     process.exit(2);
   }
   const testResults = args.results.length > 0 ? loadResults(args.results) : undefined;
@@ -930,7 +954,10 @@ async function main(): Promise<void> {
     const findings: Finding[] = [...parseFindings];
     const model = doc ? models.get(doc.plan) : undefined;
     if (doc) {
-      if (model) findings.push(...runPlanChecks(doc, model));
+      if (model) {
+        const untested = traceDocs.get(doc.plan)?.untested;
+        findings.push(...runPlanChecks(doc, model, { untested, routingWork: loadPlanRouting(file, doc) }));
+      }
       else {
         findings.push({
           level: "error",
@@ -953,9 +980,13 @@ async function main(): Promise<void> {
     console.log(`\n=== ${file} (test plan) ===`);
     if (doc) {
       const byLayer = new Map<string, number>();
-      for (const c of doc.cases) byLayer.set(c.layer, (byLayer.get(c.layer) ?? 0) + 1);
+      for (const c of model ? resolveCases(model, doc, { untested: traceDocs.get(doc.plan)?.untested }) : []) {
+        byLayer.set(c.layer, (byLayer.get(c.layer) ?? 0) + 1);
+      }
       const layers = [...byLayer].map(([l, n]) => `${l} ${n}`).join(" / ");
-      console.log(`plan: cases ${doc.cases.length} (${layers}) / excluded ${Object.keys(doc.excluded ?? {}).length} / IR cross-check: ${model ? doc.plan : "none"}`);
+      console.log(
+        `plan: ${doc.cases?.length ?? 0} decision(s), ${doc.impact?.length ?? 0} impact entr(ies) / resolved cases: ${layers || "none"} / IR cross-check: ${model ? doc.plan : "none"}`,
+      );
     }
     for (const f of errors) console.log(`  ERROR [${f.check}] ${f.message}`);
     for (const f of warns) console.log(`  WARN  [${f.check}] ${f.message}`);

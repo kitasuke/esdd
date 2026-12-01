@@ -17,7 +17,8 @@ work:
   - { id: W2, platform: backend, kind: implementation, what: implement cancelOrder, refusing orders already handed over, from: [R1], evidence: "service/order.ts:40 (state transitions)", depends_on: [W1], status: todo }
   - { id: W3, platform: codegen, kind: contract, what: add the cancelOrder operation and regenerate the client, from: [R1], evidence: "client/operations/order.graphql", depends_on: [W1], status: todo }
   - { id: W4, platform: web, kind: implementation, what: the cancel action and the cancelled state on the order screen, from: [R1, R2], evidence: "web/orders/OrderScreen.tsx:30", depends_on: [W3], status: todo }
-  - { id: W5, platform: e2e, kind: verification, what: run the order E2E against the shared environment once W2 and W4 are deployed, from: [R1], evidence: "e2e/orders/cancel.spec.ts", depends_on: [W2, W4], status: todo }
+  - { id: W6, platform: web, kind: implementation, what: the order history list shows canceled orders, from: [R2], evidence: "web/account/OrderHistory.tsx:18 (status column reads OrderStatus)", depends_on: [W3], status: todo }
+  - { id: W5, platform: e2e, kind: verification, what: run the order E2E against the shared environment once W2, W4 and W6 are deployed, from: [R1, R2], evidence: "e2e/orders/cancel.spec.ts", depends_on: [W2, W4, W6], status: todo }
 decided:
   - { topic: who may cancel, decided_by: "examples/order-cancel.prd.yaml (only the customer who placed it)" }
 not_routed:

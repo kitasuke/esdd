@@ -87,9 +87,9 @@ npm run check -- --design examples/order-cancel.design-authored.md examples/orde
 # a design doc review: the concerns table filled from the doc under review
 npm run check -- --concerns examples/order-cancel.design-review.md
 
-# a test plan: which layer confirms each node, then the checklist rendered from it
-npm run check -- examples/order-cancel.usecase.yaml --plan examples/order-cancel.plan.yaml
-npm run check -- examples/order-cancel.usecase.yaml --plan examples/order-cancel.plan.yaml --checklist
+# a test plan: the test decisions the method leaves open, then the checklist (method routing + decisions)
+npm run check -- examples/order-cancel.usecase.yaml --plan examples/order-cancel.plan.yaml --trace examples/order-cancel.trace.yaml
+npm run check -- examples/order-cancel.usecase.yaml --plan examples/order-cancel.plan.yaml --trace examples/order-cancel.trace.yaml --checklist
 
 npm test
 ```
@@ -142,9 +142,9 @@ other usecases, or orders of more than two events.
 
 | Check | What it enforces |
 | --- | --- |
-| coverage | **every scenario, rule case, race, race outcome, ignored cell and unwalked transition** has a case or an exclusion with a reason, and every impact entry has a case |
-| layer | each case is on a layer the method allows for its node: every scenario at integration, critical scenarios (and only they) at E2E, rule cases at unit (backend for server-kept rules), race winners at unit or backend |
-| content | no case restates behavior (steps, expected results), and a manual case says why no automated layer can observe it |
+| decisions only | the method's routing is derived from the IR (every scenario at integration, critical ones at E2E, rule cases at unit or backend, races at backend and integration); a plan case must add a decision or a layer the method allows, never restate behavior, and a manual case says why no automated layer can observe it |
+| one place per fact | a node that gets no test is declared in trace.yaml's `untested`, and an impacted surface is a routing work item; the plan names them and does not repeat them |
+| coverage | a node left with no layer after `omitted_layers` gets a case or an `untested` declaration, a critical scenario keeps E2E or a manual case, and every impact entry has a case |
 
 ## Why literal_coverage
 
@@ -200,9 +200,9 @@ confidence. See [docs/generation.md](docs/generation.md#what-a-project-provides)
 - [docs/routing.md](docs/routing.md) — routing: which platforms (server, generated client code, each
   client) a change has work on, in what order and on what evidence, before anything is generated;
   `--routing` checks the routing file
-- [docs/test-plan.md](docs/test-plan.md) — the test plan: the layer of each IR node (or why it gets
-  no test), decided before tests are written; `--plan` checks it and `--checklist` renders the
-  checklist, with manual steps rendered from the IR
+- [docs/test-plan.md](docs/test-plan.md) — the test plan: only the test decisions the method leaves
+  open (priority, environment, manual cases, left-out layers, impact); `--plan` checks it and
+  `--checklist` renders the method's routing with those decisions, manual steps rendered from the IR
 - [docs/runs.md](docs/runs.md) — operating generation runs: which steps wait for which, what runs
   locally and what in CI, and measuring the generator (marking generated changes, blind trials,
   a regression set)
