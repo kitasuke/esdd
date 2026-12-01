@@ -43,8 +43,8 @@ platform has no tests at that layer. The method does not count the gap as covere
 
 On the web, integration means one thing (the page against a fake server). A mobile app
 with an on-device state machine splits it into layers, and a case belongs to the one
-that can actually observe its outcome. Decide the layer in the test plan, not while
-generating:
+that can actually observe its outcome. Decide the layer in the [test plan](test-plan.md),
+not while generating:
 
 | Layer | Drives | Fits |
 | --- | --- | --- |

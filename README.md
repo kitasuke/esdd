@@ -87,6 +87,10 @@ npm run check -- --design examples/order-cancel.design-authored.md examples/orde
 # a design doc review: the concerns table filled from the doc under review
 npm run check -- --concerns examples/order-cancel.design-review.md
 
+# a test plan: which layer confirms each node, then the checklist rendered from it
+npm run check -- examples/order-cancel.usecase.yaml --plan examples/order-cancel.plan.yaml
+npm run check -- examples/order-cancel.usecase.yaml --plan examples/order-cancel.plan.yaml --checklist
+
 npm test
 ```
 
@@ -133,6 +137,14 @@ other usecases, or orders of more than two events.
 | schema | each phrase maps to exactly one kind of call (a screen method, a fixture, an assertion) or to an `unresolved` reason |
 | coverage | **every IR event, given, outcome and rule case** resolves (except the cases of a server-kept rule, which are backend tests), and no definition names something the IR lacks |
 | unresolved / given-state | outcomes that cannot be asserted yet and givens that disagree with the path, as warns for the question list |
+
+**test plan** (`docs/test-plan.md`):
+
+| Check | What it enforces |
+| --- | --- |
+| coverage | **every scenario, rule case, race, race outcome, ignored cell and unwalked transition** has a case or an exclusion with a reason, and every impact entry has a case |
+| layer | each case is on a layer the method allows for its node: every scenario at integration, critical scenarios (and only they) at E2E, rule cases at unit (backend for server-kept rules), race winners at unit or backend |
+| content | no case restates behavior (steps, expected results), and a manual case says why no automated layer can observe it |
 
 ## Why literal_coverage
 
@@ -188,6 +200,9 @@ confidence. See [docs/generation.md](docs/generation.md#what-a-project-provides)
 - [docs/routing.md](docs/routing.md) — routing: which platforms (server, generated client code, each
   client) a change has work on, in what order and on what evidence, before anything is generated;
   `--routing` checks the routing file
+- [docs/test-plan.md](docs/test-plan.md) — the test plan: the layer of each IR node (or why it gets
+  no test), decided before tests are written; `--plan` checks it and `--checklist` renders the
+  checklist, with manual steps rendered from the IR
 - [docs/runs.md](docs/runs.md) — operating generation runs: which steps wait for which, what runs
   locally and what in CI, and measuring the generator (marking generated changes, blind trials,
   a regression set)

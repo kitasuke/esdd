@@ -12,6 +12,7 @@
 //   node src/cli.ts --design <design-doc.md> <ir.yaml> [<ir.yaml> ...]
 //   node src/cli.ts --concerns <review.md> [<review.md> ...]
 //   node src/cli.ts --routing <routing.yaml> [<routing.yaml> ...]
+//   node src/cli.ts <ir.yaml> --plan <plan.yaml> [--checklist]
 //   any of the above with --config <config.ts> (the project configuration, src/config.ts)
 //
 // --bindings checks a locator/literal contract (docs/bindings.md).
@@ -50,6 +51,9 @@
 // --concerns checks only the concerns table, in a design doc review (docs/pdd.md "Reviewing a design doc").
 // --routing checks routing files (docs/routing.md): which platforms a change has work on, in what
 // order; platform names come from the configuration's routing field.
+// --plan checks a test plan against the IR passed alongside (docs/test-plan.md): every node the trace asks
+// about is routed to a layer the method allows, or excluded with a reason. With --checklist it prints the
+// checklist instead: one line per case, manual cases with their steps rendered from the IR.
 //
 // Exit codes: 0 = no errors / 1 = errors (with --strict, warns too) / 2 = invalid input
 
@@ -79,6 +83,7 @@ import {
   renderQuestions,
 } from "./prd.ts";
 import { checkRouting } from "./routing.ts";
+import { parsePlan, renderChecklist, runPlanChecks } from "./plan.ts";
 import { parseSteps, runStepsChecks } from "./steps.ts";
 import { suggestPaths } from "./paths.ts";
 import {
@@ -126,6 +131,8 @@ interface Args {
   design?: string;
   concerns: string[];
   routing: string[];
+  plans: string[];
+  checklist: boolean;
   profile?: string;
   answers?: string;
   render: boolean;
@@ -149,6 +156,8 @@ function parseArgs(argv: string[]): Args {
     tags: [],
     concerns: [],
     routing: [],
+    plans: [],
+    checklist: false,
     tagMaps: [],
     suggest: false,
     json: false,
@@ -216,6 +225,11 @@ function parseArgs(argv: string[]): Args {
     } else if (a === "--routing") {
       const p = argv[++i];
       if (p) args.routing.push(p);
+    } else if (a === "--plan") {
+      const p = argv[++i];
+      if (p) args.plans.push(p);
+    } else if (a === "--checklist") {
+      args.checklist = true;
     } else if (a === "--answers") {
       args.answers = argv[++i];
     } else if (a === "--profile") {
@@ -500,7 +514,7 @@ async function main(): Promise<void> {
   }
   if (args.files.length === 0 && args.bindings.length === 0 && args.steps.length === 0) {
     console.error(
-      "usage: node src/cli.ts <ir.yaml> [--definitions <path>] [--bindings <path>] [--steps <path>] [--suggest-paths] [--json] [--strict] [--approved] [--digest [--profile <path>]] [--answers <ledger.yaml>] [--questions [--profile <path>]] [--prd <frame> [--profile <path>] [--render | --rendered <prd.md>]] [--design <doc.md> <ir.yaml> ...] [--concerns <review.md> ...] [--routing <routing.yaml> ...] [--results <layer>=<path> ...] [--trace <path>] [--scenarios <dir>] [--tags <test file> ...] [--tag-map <map.tsv> ...] [--config <config.ts>]",
+      "usage: node src/cli.ts <ir.yaml> [--definitions <path>] [--bindings <path>] [--steps <path>] [--suggest-paths] [--json] [--strict] [--approved] [--digest [--profile <path>]] [--answers <ledger.yaml>] [--questions [--profile <path>]] [--prd <frame> [--profile <path>] [--render | --rendered <prd.md>]] [--design <doc.md> <ir.yaml> ...] [--concerns <review.md> ...] [--routing <routing.yaml> ...] [--plan <plan.yaml> [--checklist]] [--results <layer>=<path> ...] [--trace <path>] [--scenarios <dir>] [--tags <test file> ...] [--tag-map <map.tsv> ...] [--config <config.ts>]",
     );
     process.exit(2);
   }
@@ -577,6 +591,35 @@ async function main(): Promise<void> {
       models.push(model);
     }
     process.stdout.write(renderQuestions(models, mergeProfile(args.profile ? parseYaml(readOrExit(args.profile)) : undefined)));
+    return;
+  }
+
+  if (args.checklist) {
+    // no checks here (run --plan without --checklist first); each plan is rendered against its IR
+    if (args.plans.length === 0) {
+      console.error("--checklist takes the test plan from --plan <plan.yaml>");
+      process.exit(2);
+    }
+    const byUsecase = new Map<string, Model>();
+    for (const file of args.files) {
+      const { model, findings } = parseIR(readOrExit(file));
+      if (!model) {
+        console.error(`cannot render a checklist (the IR does not parse): ${file}: ${findings.map((f) => f.message).join(" / ")}`);
+        process.exit(2);
+      }
+      byUsecase.set(model.ir.usecase, model);
+    }
+    const pages: string[] = [];
+    for (const file of args.plans) {
+      const { doc, findings } = parsePlan(readOrExit(file));
+      const model = doc ? byUsecase.get(doc.plan) : undefined;
+      if (!doc || !model) {
+        console.error(`cannot render a checklist: ${file}: ${doc ? `the IR of ${doc.plan} is not among the inputs` : findings.map((f) => f.message).join(" / ")}`);
+        process.exit(2);
+      }
+      pages.push(renderChecklist(doc, model));
+    }
+    process.stdout.write(pages.join("\n---\n\n"));
     return;
   }
 
@@ -872,6 +915,47 @@ async function main(): Promise<void> {
         .map((k) => `${k} ${Object.keys(doc[k] ?? {}).length}`)
         .join(" / ");
       console.log(`steps: ${counts} / IR cross-check: ${model ? doc.steps : "none"}`);
+    }
+    for (const f of errors) console.log(`  ERROR [${f.check}] ${f.message}`);
+    for (const f of warns) console.log(`  WARN  [${f.check}] ${f.message}`);
+    if (errors.length === 0 && warns.length === 0) {
+      console.log("  ✓ all checks passed");
+    } else {
+      console.log(`  → ERROR ${errors.length} / WARN ${warns.length}`);
+    }
+  }
+
+  for (const file of args.plans) {
+    const { doc, findings: parseFindings } = parsePlan(readOrExit(file));
+    const findings: Finding[] = [...parseFindings];
+    const model = doc ? models.get(doc.plan) : undefined;
+    if (doc) {
+      if (model) findings.push(...runPlanChecks(doc, model));
+      else {
+        findings.push({
+          level: "error",
+          check: "plan-usecase",
+          message: `the IR of the target usecase ${doc.plan} is not among the inputs (pass the corresponding IR alongside)`,
+        });
+      }
+    }
+
+    const errors = findings.filter((f) => f.level === "error");
+    const warns = findings.filter((f) => f.level === "warn");
+    if (errors.length > 0) hasError = true;
+    if (warns.length > 0) hasWarn = true;
+
+    if (args.json) {
+      jsonOut.push({ file, ok: errors.length === 0, findings });
+      continue;
+    }
+
+    console.log(`\n=== ${file} (test plan) ===`);
+    if (doc) {
+      const byLayer = new Map<string, number>();
+      for (const c of doc.cases) byLayer.set(c.layer, (byLayer.get(c.layer) ?? 0) + 1);
+      const layers = [...byLayer].map(([l, n]) => `${l} ${n}`).join(" / ");
+      console.log(`plan: cases ${doc.cases.length} (${layers}) / excluded ${Object.keys(doc.excluded ?? {}).length} / IR cross-check: ${model ? doc.plan : "none"}`);
     }
     for (const f of errors) console.log(`  ERROR [${f.check}] ${f.message}`);
     for (const f of warns) console.log(`  WARN  [${f.check}] ${f.message}`);

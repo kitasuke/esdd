@@ -1,0 +1,35 @@
+# Example test plan (docs/test-plan.md): the decisions for UC-ORDER-CANCEL-001, and nothing else.
+# Steps and expected results are not written here; the checklist renders them from the IR.
+# Check it:  npm run check -- examples/order-cancel.usecase.yaml --plan examples/order-cancel.plan.yaml
+# Render it: npm run check -- examples/order-cancel.usecase.yaml --plan examples/order-cancel.plan.yaml --checklist
+plan: UC-ORDER-CANCEL-001
+
+cases:
+  # every scenario at integration; the critical ones at e2e too
+  - { node: SC-001, layer: integration, priority: high }
+  - { node: SC-001, layer: e2e, priority: high, environment: staging }
+  - { node: SC-002, layer: integration, priority: high }
+  - { node: SC-002, layer: e2e, priority: high, environment: staging }
+  - { node: SC-003, layer: integration, priority: medium }
+  - node: SC-003
+    layer: manual
+    priority: medium
+    environment: staging
+    reason: "the fee notice wording is reviewed by support before release; no automated layer judges whether it reads clearly"
+  # a rule id stands for every case of the rule
+  - { node: RULE-001, layer: unit }
+  # each race: the winner at backend, the losing side's view at integration
+  - { node: RACE-PLACED-pack-cancel, layer: backend }
+  - { node: RACE-PLACED-pack-cancel-outcome, layer: integration }
+  - { node: RACE-PACKED-hand_over-cancel, layer: backend }
+  - { node: RACE-PACKED-hand_over-cancel-outcome, layer: integration }
+  - { node: IMP-001, layer: integration, priority: medium }
+
+# surfaces outside this usecase that the same change reaches
+impact:
+  - id: IMP-001
+    surface: order history
+    screen: "My account > Orders"
+    basis: spec
+    evidence: "SC-002, SC-003 (an order ends Canceled)"
+    check: "a canceled order is listed with the status Canceled"
