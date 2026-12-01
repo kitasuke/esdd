@@ -642,7 +642,7 @@ export function checkScope(model: Model): { checked: string[]; not_checked: stri
   checked.push(`scenarios: ${(model.ir.scenarios ?? []).length}`);
   const not_checked = ["the implementation (pass --results to trace tests that ran)", "events of other usecases that share data with this one"];
   if (model.hasStateMachine) not_checked.push("orders of more than two events");
-  not_checked.push("rule kinds the checker has no signal for (only never, when races are declared)");
+  not_checked.push("rule kinds the checker has no signal for (it asks for never when races are declared, and for permission or unique when a rule is worded as one)");
   if (server.length > 0) not_checked.push("whether every value the change sends has a server entry, and the server lines at the base (need the repository)");
   return { checked, not_checked };
 }
