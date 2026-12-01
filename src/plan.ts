@@ -309,6 +309,11 @@ export function runPlanChecks(doc: PlanDoc, model: Model, ctx: PlanContext = {})
   const server = serverRuleCases(model);
   const omitted = doc.omitted_layers ?? {};
   const impactIds = new Set((doc.impact ?? []).map((m) => m.id));
+  const seenImpact = new Set<string>();
+  for (const m of doc.impact ?? []) {
+    if (seenImpact.has(m.id)) add("error", "duplicate", `impact ${m.id} is declared twice`);
+    seenImpact.add(m.id);
+  }
   const untested = ctx.untested ?? {};
   const seen = new Set<string>();
 
@@ -330,6 +335,7 @@ export function runPlanChecks(doc: PlanDoc, model: Model, ctx: PlanContext = {})
     if (marker) add("warn", "pending", `${at}: the reason carries ${marker}`);
 
     if (impactIds.has(c.node)) {
+      if (untested[c.node] !== undefined) add("error", "untested", `${at}: ${c.node} is declared untested in trace.yaml, and also has a case`);
       const key = `${c.node} ${c.layer}`;
       if (seen.has(key)) add("error", "duplicate", `${at}: ${c.node} is routed to ${c.layer} twice`);
       seen.add(key);
@@ -496,7 +502,9 @@ export function renderChecklist(model: Model, doc: PlanDoc | undefined, ctx: Pla
   if (manual.length > 0) {
     out.push("## Manual", "");
     for (const c of manual) {
-      const node = all.get(c.node)!;
+      // a plan that names no such node is rejected by runPlanChecks, which --checklist runs first
+      const node = all.get(c.node);
+      if (!node) continue;
       out.push(`- [ ] \`${uc}__${c.node}\` ${node.label}${meta(c)}`);
       if (c.reason) out.push(`  - Why manual: ${c.reason}`);
       for (const s of nodeSteps(model, node)) out.push(`  - ${s}`);
