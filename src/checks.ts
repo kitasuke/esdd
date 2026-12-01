@@ -564,6 +564,21 @@ export function checkRuleCases(model: Model): Finding[] {
   return findings;
 }
 
+const KIND_WORDS: Record<"permission" | "unique", string[]> = {
+  permission: ["permission", "read-only", "read only", "authorized", "authorised", "role"],
+  unique: ["unique", "duplicate", "already exists"],
+};
+
+/** An ASCII word matches whole words only (role, not controller); other scripts have no spaces, so a substring */
+function mentionsWord(text: string, word: string): boolean {
+  if (!/^[\x20-\x7e]+$/.test(word)) return text.includes(word);
+  return new RegExp(`(^|[^a-z0-9])${word.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}($|[^a-z0-9])`).test(text);
+}
+
+function kindWords(kind: "permission" | "unique"): string[] {
+  return [...KIND_WORDS[kind], ...(config().ruleKindWords?.[kind] ?? [])].map((w) => w.toLowerCase());
+}
+
 /**
  * Rule kinds: where the IR shows that a kind of promise is at stake, a rule of that kind exists or
  * rule_kinds_na says why none is needed. Declared races mean two actors can act on the same thing at
@@ -573,6 +588,26 @@ export function checkRuleKinds(model: Model): Finding[] {
   const findings: Finding[] = [];
   const declared = new Set((model.ir.rules ?? []).map((r) => r.kind).filter((k) => k !== undefined));
   const na = model.ir.rule_kinds_na ?? {};
+  // A rule that reads like a server-kept promise but carries no kind is routed as a pure function and tested
+  // at unit, where nothing proves the server keeps it (docs/generation.md "Test layers")
+  for (const rule of model.ir.rules ?? []) {
+    if (rule.kind !== undefined) continue;
+    const text = `${rule.name ?? ""} ${(rule.cases ?? []).map((c) => (typeof c.input === "string" ? c.input : JSON.stringify(c.input ?? ""))).join(" ")}`.toLowerCase();
+    for (const kind of ["permission", "unique"] as const) {
+      if (na[kind] !== undefined) continue;
+      const word = kindWords(kind).find((w) => mentionsWord(text, w));
+      if (word === undefined) continue;
+      findings.push({
+        level: "warn",
+        check: "rule-kinds",
+        message:
+          `rules[${rule.id}] (${rule.name}) reads like a ${kind} promise ("${word}") but has no kind — ` +
+          `mark it kind: ${kind} with its property, so its cases are tested at backend where the server keeps them ` +
+          `(or declare rule_kinds_na.${kind} with why no rule of that kind is needed)`,
+      });
+      break;
+    }
+  }
   const races = model.ir.races ?? [];
   if (races.length > 0 && !declared.has("never") && na.never === undefined) {
     findings.push({

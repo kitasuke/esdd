@@ -116,7 +116,7 @@ other usecases, or orders of more than two events.
 | path validity / coverage | every scenario `path` is executable, and every transition is exercised by a scenario |
 | input axis matrix | every `inputs` field/option × condition cell takes a stance via `covers` or `na` + reason |
 | rules | every rule has two cases whose `expected` differ, and an ordering or paging rule (found by its words, or `kind: order`) has cases for both directions (rules whose cases still wait on a `TBD` are skipped) |
-| rule kinds | a rule's `kind` is known and comes with its `property` sentence; when races are declared, a rule of kind `never` or `rule_kinds_na.never` + reason is asked for (a warn) |
+| rule kinds | a rule's `kind` is known and comes with its `property` sentence; when races are declared, a rule of kind `never` or `rule_kinds_na.never` + reason is asked for, and a rule with no kind worded as a permission or uniqueness promise is asked for that kind (warns) |
 | region | an IR that names an existing `region` lists its states as an input axis (two conditions or more) and has an `existing` ref of kind `state` |
 | server | each `server` check names a declared inputs cell, so `inputs` asks for its covers or na |
 | pending | tracks unanswered markers such as `TBD` / `TODO` as warns, one per question: markers with different ids in one place are counted apart, and an input's `na` reasons are read too |
@@ -245,6 +245,7 @@ A project narrows or extends the checker without forking it: pass a TypeScript m
 | `actors` | closes the actor vocabulary; an event with another actor is a structure error |
 | `inputConditions` | the default condition sets per input kind (`field` / `option`), in the team's words |
 | `pendingMarkers` | more markers that count as unanswered, besides `TBD` / `TODO` / `FIXME` / `UNRESOLVED` |
+| `ruleKindWords` | more words that mark a rule as a `permission` or `unique` promise, in the team's language ([docs/usecase-ir.md](docs/usecase-ir.md#rule-kinds)) |
 | `routing` | platform names of a routing file: all platforms, the server and client ones, the verification one ([docs/routing.md](docs/routing.md#configuration)) |
 | `platforms` | bindings platforms besides `web`, by name ([docs/bindings.md](docs/bindings.md#extending-platform-profiles)) |
 | `designDocLabels` | the label prefixes that mark a `source.sources` entry as a design doc (default `design doc`), for the PRD check `prd-design-docs` |
