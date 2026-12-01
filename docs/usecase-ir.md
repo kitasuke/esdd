@@ -426,10 +426,18 @@ through the scenario that reads it.
   approves the sentence, not only the examples. A later step that turns the property into a
   check (a property-based test, a model checker) has to show its translation next to this
   sentence for approval
-- The checker asks for a kind only where the IR shows it is at stake. Today that is one signal:
-  declared races mean two actors can act on the same thing at once, so a rule of kind `never`
-  or `rule_kinds_na.never` + reason is asked for (a warn, so it lands on the question list).
-  For the other kinds there is no signal, and the review asks for them in prose
+- The checker asks for a kind only where the IR shows it is at stake. Today there are two signals,
+  both warns, so they land on the question list:
+  - declared races mean two actors can act on the same thing at once, so a rule of kind `never`
+    or `rule_kinds_na.never` + reason is asked for
+  - a rule with no kind whose name or case inputs use a permission word (`permission`, `role`,
+    `read-only`, …) or a uniqueness word (`unique`, `duplicate`, …) is asked for `kind:
+    permission` / `kind: unique`, or `rule_kinds_na` for that kind. Without the kind the rule is
+    routed as a pure function and tested at unit, where nothing proves the server keeps it. A
+    team that writes rules in another language adds its words in the configuration
+    (`ruleKindWords`); English words match whole, other scripts as substrings
+  For `eventually`, `limit` and `order` there is no such signal (an ordering rule is caught by the
+  rules check's direction words), and the review asks for them in prose
 - `rule_kinds_na` is the rule-kinds counterpart of an input's `na`: a stance, with the reason
 
 ## Assumptions and the question list
