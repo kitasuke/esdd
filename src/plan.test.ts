@@ -1,4 +1,6 @@
-import { readFileSync } from "node:fs";
+import { spawnSync } from "node:child_process";
+import { mkdtempSync, readFileSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 import { parse, stringify } from "yaml";
@@ -468,5 +470,68 @@ describe("plan: tag coverage follows the plan", () => {
     const m = orderCancel();
     const { doc } = parsePlan(read("order-cancel.plan.yaml"));
     expect(checkTagCoverage(m, [], tracePlan(m, doc!, exampleContext())).rows.some((r) => r.id === "IMP-001")).toBe(false);
+  });
+});
+
+describe("plan: review fixes", () => {
+  it("rejects an impact id declared twice", () => {
+    const fs = check(examplePlan((d) => d.impact.push({ ...d.impact[0] })));
+    expect(messages(fs, "plan-duplicate")).toEqual(["impact IMP-001 is declared twice"]);
+  });
+
+  it("rejects an impact entry that has a case and is declared untested", () => {
+    const fs = check(read("order-cancel.plan.yaml"), orderCancel(), {
+      ...exampleContext(),
+      untested: { ...exampleContext().untested, "IMP-001": "no time" },
+    });
+    expect(messages(fs, "plan-untested")).toEqual([
+      "cases[3] IMP-001: IMP-001 is declared untested in trace.yaml, and also has a case",
+    ]);
+  });
+
+  it("renders no line for a manual case whose node the IR lacks, instead of crashing", () => {
+    const { doc } = parsePlan(examplePlan((d) => d.cases.push({ node: "SC-404", layer: "manual", reason: "x" })));
+    expect(() => renderChecklist(orderCancel(), doc!, exampleContext())).not.toThrow();
+  });
+});
+
+describe("plan: --checklist renders only from inputs that pass their checks", () => {
+  const root = join(import.meta.dirname, "..");
+  const run = (...args: string[]) => spawnSync(process.execPath, ["src/cli.ts", ...args], { cwd: root, encoding: "utf8" });
+  const tmp = mkdtempSync(join(tmpdir(), "esdd-plan-"));
+  const write = (name: string, text: string) => {
+    const path = join(tmp, name);
+    writeFileSync(path, text);
+    return path;
+  };
+  const ir = join(examples, "order-cancel.usecase.yaml");
+  const routing = join(examples, "order-cancel.routing.yaml");
+  const plan = (edit: (doc: Record<string, any>) => void) => write("plan.yaml", examplePlan((d) => { d.routing = routing; edit(d); }));
+
+  it("refuses a plan with errors, with the errors on stderr", () => {
+    const r = run(ir, "--plan", plan((d) => d.cases.push({ node: "SC-003", layer: "e2e" })), "--checklist");
+    expect(r.status).toBe(1);
+    expect(r.stdout).toBe("");
+    expect(r.stderr).toContain("[plan-layer] cases[4] SC-003: e2e carries critical scenarios only");
+  });
+
+  it("refuses a plan that names a node the IR lacks as invalid input, before the plan checks", () => {
+    const r = run(ir, "--plan", plan((d) => d.cases.push({ node: "SC-404", layer: "manual", reason: "x" })), "--checklist");
+    expect(r.status).toBe(2);
+    expect(r.stdout).toBe("");
+    expect(r.stderr).toContain("the plan's cases name SC-404, which the IR does not have");
+  });
+
+  it("refuses a malformed trace.yaml instead of dropping its declarations", () => {
+    const trace = write("trace.yaml", "trace: UC-ORDER-CANCEL-001\nuntested:\n  SC-003: x\nunknown_key: 1\n");
+    const r = run(ir, "--checklist", "--trace", trace);
+    expect(r.status).toBe(1);
+    expect(r.stderr).toContain("[trace-schema]");
+  });
+
+  it("renders a plan that passes", () => {
+    const r = run(ir, "--plan", plan(() => {}), "--trace", join(examples, "order-cancel.trace.yaml"), "--checklist");
+    expect(r.status, r.stderr).toBe(0);
+    expect(r.stdout).toContain("## Manual");
   });
 });

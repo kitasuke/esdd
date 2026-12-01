@@ -350,20 +350,10 @@ function readOrExit(file: string): string {
   }
 }
 
-/** trace.yaml's untested per usecase, read for the plan and the checklist (malformed files are reported by the trace run) */
-function loadUntested(files: string[]): Map<string, Record<string, string> | undefined> {
-  const out = new Map<string, Record<string, string> | undefined>();
-  for (const file of files) {
-    const { doc } = parseTrace(readOrExit(file));
-    if (doc) out.set(doc.trace, doc.untested);
-  }
-  return out;
-}
-
 /** The work items of the routing file a plan names, read relative to the plan; undefined when it names none */
 function loadPlanRouting(planFile: string, doc: PlanDoc): RoutingWork[] | undefined {
   if (!doc.routing) return undefined;
-  const path = join(dirname(resolveInput(planFile)), doc.routing);
+  const path = resolve(dirname(resolveInput(planFile)), doc.routing);
   try {
     return routingWorkOf(parseYaml(readFileSync(path, "utf8")));
   } catch (e) {
@@ -631,7 +621,9 @@ async function main(): Promise<void> {
   }
 
   if (args.checklist) {
-    // no checks here (run --plan without --checklist first). With no plan, the method's routing alone is rendered
+    // the checklist is rendered only from inputs that pass their checks: a malformed trace.yaml or a plan with
+    // errors stops here (exit 1) instead of rendering a checklist that silently drops a declaration.
+    // With no plan, the method's routing alone is rendered
     const byUsecase = new Map<string, Model>();
     for (const file of args.files) {
       const { model, findings } = parseIR(readOrExit(file));
@@ -641,7 +633,13 @@ async function main(): Promise<void> {
       }
       byUsecase.set(model.ir.usecase, model);
     }
-    const untestedOf = loadUntested(args.traces);
+    const untestedOf = new Map<string, Record<string, string> | undefined>();
+    const refused: string[] = [];
+    for (const file of args.traces) {
+      const { doc, findings } = parseTrace(readOrExit(file));
+      for (const f of findings.filter((f) => f.level === "error")) refused.push(`${file}: [${f.check}] ${f.message}`);
+      if (doc) untestedOf.set(doc.trace, doc.untested);
+    }
     const pages: string[] = [];
     if (args.plans.length === 0) {
       for (const model of byUsecase.values()) pages.push(renderChecklist(model, undefined, { untested: untestedOf.get(model.ir.usecase) }));
@@ -659,7 +657,14 @@ async function main(): Promise<void> {
         console.error(`cannot render a checklist: ${file}: the plan's cases name ${unknown.join(", ")}, which the IR does not have (run --plan without --checklist for the checks)`);
         process.exit(2);
       }
-      pages.push(renderChecklist(model, doc, ctx));
+      const errors = runPlanChecks(doc, model, ctx).filter((f) => f.level === "error");
+      for (const f of errors) refused.push(`${file}: [${f.check}] ${f.message}`);
+      if (errors.length === 0) pages.push(renderChecklist(model, doc, ctx));
+    }
+    if (refused.length > 0) {
+      console.error("cannot render a checklist: fix these first (--plan without --checklist reports them all)");
+      for (const line of refused) console.error(`  ERROR ${line}`);
+      process.exit(1);
     }
     process.stdout.write(pages.join("\n---\n\n"));
     return;

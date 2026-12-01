@@ -174,7 +174,9 @@ npm run check -- examples/order-cancel.usecase.yaml --plan examples/order-cancel
 npm run check -- examples/order-cancel.usecase.yaml --checklist   # the method's routing alone
 ```
 
-The checklist is a view, never edited by hand: change the IR, the plan, trace.yaml or the routing
+`--checklist` runs the plan checks first, and renders nothing when the plan or trace.yaml has an
+error: a checklist from an invalid plan would send people to check the wrong things. The checklist is
+a view, never edited by hand: change the IR, the plan, trace.yaml or the routing
 file and render again. It leads with what a person does:
 
 1. **Manual**: each manual case with its reason and its steps, rendered from the IR: the scenario's
@@ -220,10 +222,10 @@ column, so a report shows what was decided next to what ran.
 | plan-schema | error | malformed plan: unknown keys, `excluded`, keys that restate behavior, unknown layer / priority / level, `reason` / `level` / `environment` on the wrong layer, an impact entry without id or check, `work` next to `surface` / `basis` / `evidence`, an inline entry without them |
 | plan-usecase | error | the plan names another usecase than the IR, or its IR is not among the inputs |
 | plan-node | error | a case names a node the IR does not have, an outcome, an input cell, or a transition a scenario walks |
-| plan-duplicate | error | the same node on the same layer twice in the plan |
+| plan-duplicate | error | the same node on the same layer twice in the plan; an impact id declared twice |
 | plan-layer | error | a case on a layer the method does not allow for its node, on a left-out layer, `e2e` on a non-critical scenario; a critical scenario without a manual case when E2E is left out |
 | plan-coverage | error | a node with no layer left after `omitted_layers` and no `untested` declaration; an impact entry with no case |
-| plan-untested | error | a node with both a case and an `untested` declaration; a critical scenario declared untested |
+| plan-untested | error | a node or impact entry with both a case and an `untested` declaration; a critical scenario declared untested |
 | plan-impact | error | an entry without `work` when the plan names a routing file, `work` without one, a work id the file lacks, or a work item that is not a client surface |
 | plan-manual | error | a manual case without a reason |
 | plan-redundant | warn | a case that only repeats the method's routing, with no decision on it |
