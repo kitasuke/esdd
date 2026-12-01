@@ -51,7 +51,7 @@ Each fact is written once:
 
 ```yaml
 plan: UC-ORDER-CANCEL-001          # the target usecase
-ir_version: "v1"                   # the IR's source.version the decisions were made against
+ir_version: "v1"                   # the IR's version (source.version, then each source.sources version) the decisions were made against
 routing: order-cancel.routing.yaml # optional: the routing file of the same change, relative to the plan
 omitted_layers:                    # optional: layer → why the project leaves it out on this client
   backend: "..."
@@ -76,10 +76,13 @@ for the example IR: four cases and one impact entry, against eleven cases the me
 ### Tied to one version of the IR
 
 A decision holds for the behavior it was made against: a manual reason written for one version of a
-scenario may not fit the next. So the plan records the IR's `source.version` as `ir_version`, and
-`--plan` fails (`plan-stale`) when the IR has another version: review each case against the IR's
-diff, then update `ir_version`. Nodes the new IR adds need no review, since the method routes them.
-An IR with no `source.version` cannot be tied to, which is a warn.
+scenario may not fit the next. So the plan records the IR's version as `ir_version`: its
+`source.version`, followed by the version of each entry in `source.sources`, joined with ` + `
+(`v1 + d3` for a spec at `v1` and one design doc at `d3`; an IR with no sources is just `v1`).
+`--plan` fails (`plan-stale`) when any of them changed, a revised design doc as much as a revised
+spec: review each case against the IR's diff, then update `ir_version`. The error names the exact
+string to record. Nodes the new IR adds need no review, since the method routes them. An IR with no
+version at all cannot be tied to, which is a warn.
 
 ## The method's routing
 
@@ -153,9 +156,12 @@ already finds those places, with evidence, when it looks for every screen that s
 ([routing.md](routing.md#steps), step 3), so the plan does not search again:
 
 - With a routing file, each impact entry names its client work item (`work: W6`) and says what to
-  check there. Writing `surface`, `basis` or `evidence` next to `work` is rejected, and an entry
-  without `work` is rejected too. A work item on a server, code-generation or verification platform
-  is not a surface to look at
+  check there. Writing `surface`, `basis` or `evidence` next to `work` is rejected: the work item
+  records them once. A work item on a server, code-generation or verification platform is not a
+  surface to look at
+- A surface the change does not touch, checked for regressions only (a history the flow writes as a
+  by-product, the other side of a paired client), has no work item: routing lists only work. Write it
+  inline as below, next to the entries that name work
 - Without a routing file (a change with no generated client), an entry carries `surface`, optional
   `screen`, `basis` (`spec` when read from the IR and the spec, `code` when found in the code) and
   `evidence`
@@ -218,7 +224,7 @@ column, so a report shows what was decided next to what ran.
 
 | check | level | what it reports |
 | --- | --- | --- |
-| plan-stale | error | `ir_version` missing or different from the IR's `source.version` (a warn when the IR has none) |
+| plan-stale | error | `ir_version` missing or different from the IR's version: `source.version` and each `source.sources` version, joined with ` + ` (a warn when the IR has none) |
 | plan-schema | error | malformed plan: unknown keys, `excluded`, keys that restate behavior, unknown layer / priority / level, `reason` / `level` / `environment` on the wrong layer, an impact entry without id or check, `work` next to `surface` / `basis` / `evidence`, an inline entry without them |
 | plan-usecase | error | the plan names another usecase than the IR, or its IR is not among the inputs |
 | plan-node | error | a case names a node the IR does not have, an outcome, an input cell, or a transition a scenario walks |
@@ -226,7 +232,7 @@ column, so a report shows what was decided next to what ran.
 | plan-layer | error | a case on a layer the method does not allow for its node, on a left-out layer, `e2e` on a non-critical scenario; a critical scenario without a manual case when E2E is left out |
 | plan-coverage | error | a node with no layer left after `omitted_layers` and no `untested` declaration; an impact entry with no case |
 | plan-untested | error | a node or impact entry with both a case and an `untested` declaration; a critical scenario declared untested |
-| plan-impact | error | an entry without `work` when the plan names a routing file, `work` without one, a work id the file lacks, or a work item that is not a client surface |
+| plan-impact | error | `work` when the plan names no routing file, a work id the file lacks, or a work item that is not a client surface |
 | plan-manual | error | a manual case without a reason |
 | plan-redundant | warn | a case that only repeats the method's routing, with no decision on it |
 | plan-pending | warn | a pending marker (`TBD`, …) in a reason |

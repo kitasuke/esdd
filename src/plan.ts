@@ -282,6 +282,18 @@ export function resolveCases(model: Model, doc: PlanDoc | undefined, ctx: PlanCo
   return out;
 }
 
+/**
+ * The version a plan is tied to: source.version, then the version of each entry in source.sources, joined with
+ * " + ". An IR with no sources keeps its source.version as is; undefined when no version is recorded at all
+ */
+export function irVersion(model: Model): string | undefined {
+  const source = model.ir.source;
+  const parts = [source.version, ...(source.sources ?? []).map((s) => s.version)].filter(
+    (v): v is string => typeof v === "string" && v.trim() !== "",
+  );
+  return parts.length > 0 ? parts.join(" + ") : undefined;
+}
+
 export function runPlanChecks(doc: PlanDoc, model: Model, ctx: PlanContext = {}): Finding[] {
   const out: Finding[] = [];
   const add = (level: Finding["level"], check: PlanCheckName, message: string) => out.push({ level, check: `plan-${check}`, message });
@@ -291,8 +303,9 @@ export function runPlanChecks(doc: PlanDoc, model: Model, ctx: PlanContext = {})
     return out;
   }
 
-  // the decisions hold for one version of the behavior; a changed IR sends them back to review
-  const version = model.ir.source.version;
+  // the decisions hold for one version of the behavior; a changed IR sends them back to review. The version
+  // covers every source the IR was converted from, so a revised design doc counts as much as a revised spec
+  const version = irVersion(model);
   if (version === undefined) {
     add("warn", "stale", "the IR has no source.version, so the plan cannot be tied to the behavior it was decided against");
   } else if (doc.ir_version === undefined) {
@@ -425,10 +438,8 @@ export function runPlanChecks(doc: PlanDoc, model: Model, ctx: PlanContext = {})
       if (m.work !== undefined) add("error", "impact", `${m.id}: names work ${m.work}, but the plan names no routing file`);
       continue;
     }
-    if (m.work === undefined) {
-      add("error", "impact", `${m.id}: the plan has a routing file, so take the surface from its work items (work: <id>)`);
-      continue;
-    }
+    // a surface with no work item (a screen the change does not touch, checked for regressions only) is written inline
+    if (m.work === undefined) continue;
     const w = work.get(m.work);
     if (!w) add("error", "impact", `${m.id}: no work item ${m.work} in the routing file`);
     else if (serverPlatforms.includes(w.platform) || w.platform === verification || w.platform === "codegen") {
