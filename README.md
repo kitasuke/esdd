@@ -145,6 +145,7 @@ other usecases, or orders of more than two events.
 | decisions only | the method's routing is derived from the IR (every scenario at integration, critical ones at E2E, rule cases at unit or backend, races at backend and integration); a plan case must add a decision or a layer the method allows, never restate behavior, and a manual case says why no automated layer can observe it |
 | one place per fact | a node that gets no test is declared in trace.yaml's `untested`, and an impacted surface is a routing work item; the plan names them and does not repeat them |
 | coverage | a node left with no layer after `omitted_layers` gets a case or an `untested` declaration, a critical scenario keeps E2E or a manual case, and every impact entry has a case |
+| traceability | the plan names the IR version it was decided against (`plan-stale`), and with `--results … --plan` every layer it resolved for a node, manual runs included, has a result at that layer (`trace-plan`) |
 
 ## Why literal_coverage
 

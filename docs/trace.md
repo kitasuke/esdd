@@ -11,6 +11,7 @@ actually ran**, at one of four layers:
 | `backend` | the real server started against a real database, driven through its API |
 | `integration` | the frontend pointed at a fake server (see [generation.md](generation.md)) |
 | `e2e` | the real environment |
+| `manual` | a run a person recorded for a manual case or an impact check ([test-plan.md](test-plan.md#manual-runs)); it asks for no negative control |
 
 The checker runs the trace when `--results` is passed:
 
@@ -20,12 +21,18 @@ npm run check -- <ir.yaml> \
   --results backend=<junit.xml | go-test.json> \
   --results integration=<junit.xml | dir> \
   --results e2e=<junit.xml | dir> \
+  [--results manual=<manual runs .yaml | dir>] \
   [--scenarios <dir of scenario files>] \
+  [--plan <plan.yaml>] \
   [--trace <trace.yaml>]
 
 # the bundled example
 npm run check -- examples/order-cancel.usecase.yaml --results e2e=examples/order-cancel.e2e-results.xml
 ```
+
+With `--plan`, the trace also checks that every layer the test plan resolved for a node has a result
+at that layer, and the plan's impact entries become nodes of their own
+([test-plan.md](test-plan.md#traceability)).
 
 The IR's own `coverage` check only asks whether some scenario walks each transition (and
 only as a warn). A behavior that was written as a scenario but never turned into a test —
@@ -291,6 +298,7 @@ question is asked of the source node. The trace table's NC column shows `verifie
 | trace-schema | error | malformed trace.yaml (unknown keys, malformed `negative_controls`) |
 | trace-failing | warn | tests exist but none is Green (Red / Skip) — expected while acceptance-first tests wait for the implementation |
 | trace-critical | warn | a `critical` scenario has no E2E result |
+| trace-plan | error | (with `--plan`) a layer the test plan resolved for a node has no result at that layer, or a manual case has no recorded run ([test-plan.md](test-plan.md#traceability)) |
 | trace-nc | error | a node Green through a direct test has no negative control, or a record names a missing node (pending is a warn) |
 | trace-race | warn | a race winner confirmed outside unit / backend, a loser's view confirmed only at E2E, or an untested race |
 | trace-rule-kind | warn | a case of a server-kept rule (kind `never` / `eventually` / `unique` / `permission`) confirmed outside backend |

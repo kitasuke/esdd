@@ -3,7 +3,7 @@
 // Usage:
 //   node src/cli.ts <ir.yaml> [<ir.yaml> ...] [--definitions <definitions.yaml>]
 //                   [--bindings <bindings.yaml>] [--steps <steps.yaml>] [--suggest-paths] [--json] [--strict]
-//                   [--results <unit|backend|integration|e2e>=<junit.xml|dir|go-test.json|log> ...]
+//                   [--results <unit|backend|integration|e2e|manual>=<junit.xml|dir|go-test.json|log|runs.yaml> ...]
 //                   [--trace <trace.yaml>] [--scenarios <dir>] [--tags <test file> ...] [--tag-map <map.tsv> ...] [--approved]
 //   node src/cli.ts <ir.yaml> [<ir.yaml> ...] --digest [--profile <profile.yaml>]
 //   node src/cli.ts <ir.yaml> [<ir.yaml> ...] --answers <ledger.yaml>
@@ -21,6 +21,7 @@
 // cross-check of literal_coverage also runs.
 // --steps checks step definitions (docs/generation.md "Step definitions and scenario files").
 // With the target IR passed alongside, every IR event / given / outcome / rule case must resolve.
+// --results manual=<runs.yaml> reads the runs a person recorded for manual cases and impact checks.
 // --results cross-checks that every behavior node of the IR is confirmed by a test that
 // actually ran (the behavior trace — docs/trace.md). --trace holds the untested / owned_by /
 // negative_controls declarations. --scenarios reads negative_control.controls[].nodes from
@@ -85,7 +86,7 @@ import {
   renderQuestions,
 } from "./prd.ts";
 import { checkRouting } from "./routing.ts";
-import { parsePlan, type PlanDoc, renderChecklist, resolveCases, type RoutingWork, routingWorkOf, runPlanChecks } from "./plan.ts";
+import { parsePlan, type PlanDoc, renderChecklist, resolveCases, type RoutingWork, routingWorkOf, runPlanChecks, tracePlan } from "./plan.ts";
 import { parseSteps, runStepsChecks } from "./steps.ts";
 import { suggestPaths } from "./paths.ts";
 import {
@@ -99,6 +100,7 @@ import {
   parseJUnit,
   parseOutcomeMarkers,
   parseTagMap,
+  parseManualRuns,
   parseTrace,
   runTrace,
   type ScenarioControls,
@@ -276,6 +278,16 @@ function loadResults(specs: Args["results"]): TestCaseResult[] {
   const results: TestCaseResult[] = [];
   for (const { layer, path } of specs) {
     let files: string[];
+    if (layer === "manual") {
+      // a manual run record (docs/test-plan.md "Manual runs"): YAML, one row per run a person made
+      try {
+        for (const f of collectFiles(resolveInput(path), [".yaml", ".yml"])) results.push(...parseManualRuns(readFileSync(f, "utf8"), f));
+      } catch (e) {
+        console.error(`cannot read --results manual=${path}: ${(e as Error).message}`);
+        process.exit(2);
+      }
+      continue;
+    }
     try {
       files = collectFiles(resolveInput(path), [".xml"]);
     } catch (e) {
@@ -698,6 +710,18 @@ async function main(): Promise<void> {
     }
   }
 
+  // test plans by usecase: the trace and tag coverage follow their decisions (docs/test-plan.md "Traceability")
+  const plansByUsecase = new Map<string, { file: string; doc: PlanDoc }>();
+  for (const file of args.plans) {
+    const { doc } = parsePlan(readOrExit(file));
+    if (doc) plansByUsecase.set(doc.plan, { file, doc });
+  }
+  const tracePlanFor = (model: Model) => {
+    const p = plansByUsecase.get(model.ir.usecase);
+    if (!p) return undefined;
+    return tracePlan(model, p.doc, { untested: traceDocs.get(model.ir.usecase)?.untested, routingWork: loadPlanRouting(p.file, p.doc) });
+  };
+
   let hasError = false;
   let hasWarn = false;
   const jsonOut: Record<string, unknown>[] = [];
@@ -722,12 +746,12 @@ async function main(): Promise<void> {
       if (args.suggest) suggestions = suggestPaths(model);
       models.set(model.ir.usecase, model);
       if (testResults) {
-        const trace = runTrace(model, testResults, traceDocs.get(model.ir.usecase), scenarioControls);
+        const trace = runTrace(model, testResults, traceDocs.get(model.ir.usecase), scenarioControls, tracePlanFor(model));
         findings.push(...trace.findings);
         traceRows = trace.rows;
       }
       if (testSources.length > 0) {
-        const tags = checkTagCoverage(model, testSources);
+        const tags = checkTagCoverage(model, testSources, tracePlanFor(model));
         findings.push(...tags.findings);
         tagRows = tags.rows;
       }

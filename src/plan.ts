@@ -4,11 +4,13 @@
 // A plan records only the decisions the method leaves open: priority, environment, the integration
 // level on mobile apps, manual cases and why, layers the project leaves out, and where else the
 // change shows (impact). A node that gets no test is declared once, in trace.yaml's untested.
+// The plan is tied to the IR version it was decided against, and the trace (with --plan) checks that
+// every resolved case has a result at its layer, so each decision is followed from spec to result.
 
 import { parse as parseYaml } from "yaml";
 import { routingPlatforms } from "./routing.ts";
 import { findPendingMarker, outcomeTexts, raceWinnerText } from "./text.ts";
-import { enumerateNodes, type NodeKind, raceNodeId, raceOutcomeNodeId, ruleCaseNodeId, type TraceNode } from "./trace.ts";
+import { enumerateNodes, type NodeKind, raceNodeId, raceOutcomeNodeId, ruleCaseNodeId, type TraceNode, type TracePlan } from "./trace.ts";
 import { cellKey, type Finding, isServerRule, type Model } from "./types.ts";
 
 export const PLAN_LAYERS = ["unit", "backend", "integration", "e2e", "manual"] as const;
@@ -21,7 +23,7 @@ export const INTEGRATION_LEVELS = ["state_machine", "screenshot"] as const;
 const BEHAVIOR_KEYS = ["name", "title", "steps", "action", "expected", "given", "when", "then", "outcome"];
 const CASE_KEYS = ["node", "layer", "level", "priority", "environment", "reason"];
 const IMPACT_KEYS = ["id", "work", "surface", "screen", "basis", "evidence", "check", "question"];
-const TOP_KEYS = ["plan", "routing", "omitted_layers", "cases", "impact"];
+const TOP_KEYS = ["plan", "ir_version", "routing", "omitted_layers", "cases", "impact"];
 
 export interface PlanCase {
   node: string;
@@ -47,6 +49,8 @@ export interface PlanImpact {
 export interface PlanDoc {
   /** Target usecase id */
   plan: string;
+  /** The IR's source.version the decisions were made against: a newer IR sends the plan back to review */
+  ir_version?: string;
   /** The routing file of the same change, relative to the plan (docs/routing.md) */
   routing?: string;
   /** layer → why this project leaves it out (docs/generation.md "Every platform gets unit, integration and E2E") */
@@ -61,6 +65,8 @@ export interface RoutingWork {
   platform: string;
   what?: string | undefined;
   evidence?: string | undefined;
+  /** The routing requirements the work comes from, with their text: the way back to the spec */
+  requirements: { id: string; text: string }[];
 }
 
 export interface PlanContext {
@@ -108,6 +114,7 @@ export function parsePlan(source: string): { doc: PlanDoc | undefined; findings:
   }
   if (!isText(raw.plan)) err("plan must be a string holding the target usecase id");
   if (raw.routing !== undefined && !isText(raw.routing)) err("routing must be the path of the routing file");
+  if (raw.ir_version !== undefined && !isText(raw.ir_version)) err("ir_version must be the IR's source.version, as a string");
   if (raw.cases !== undefined && !Array.isArray(raw.cases)) err("cases must be a list");
 
   if (raw.omitted_layers !== undefined) {
@@ -263,6 +270,20 @@ export function runPlanChecks(doc: PlanDoc, model: Model, ctx: PlanContext = {})
   if (doc.plan !== model.ir.usecase) {
     add("error", "usecase", `plan names ${doc.plan}, but the IR is ${model.ir.usecase}`);
     return out;
+  }
+
+  // the decisions hold for one version of the behavior; a changed IR sends them back to review
+  const version = model.ir.source.version;
+  if (version === undefined) {
+    add("warn", "stale", "the IR has no source.version, so the plan cannot be tied to the behavior it was decided against");
+  } else if (doc.ir_version === undefined) {
+    add("error", "stale", `record ir_version: "${version}", the IR version these decisions were made against`);
+  } else if (doc.ir_version !== version) {
+    add(
+      "error",
+      "stale",
+      `the plan was decided against IR version ${doc.ir_version}, but the IR is ${version}: review each case against the IR diff, then set ir_version`,
+    );
   }
 
   const all = new Map(enumerateNodes(model).map((n) => [n.id, n]));
@@ -471,8 +492,15 @@ export function renderChecklist(model: Model, doc: PlanDoc | undefined, ctx: Pla
       const m = impacts.get(c.node)!;
       const w = m.work ? work.get(m.work) : undefined;
       const where = w ? `${w.platform}: ${w.what ?? w.id}` : `${m.surface ?? ""}${m.screen ? ` > ${m.screen}` : ""}`;
-      // an impact entry is not an IR node, so it carries no test-name tag (the trace would reject one)
-      out.push(`- [ ] ${m.id} ${where} — ${c.layer}${meta(c)}`, `  - Check: ${m.check}`);
+      // the trace reads impact tags when the plan is passed with the results, like any node's
+      out.push(`- [ ] \`${uc}__${m.id}\` ${where} — ${c.layer}${meta(c)}`, `  - Check: ${m.check}`);
+      if (c.reason) out.push(`  - Why manual: ${c.reason}`);
+      if (w) {
+        const from = w.requirements.map((r) => `${r.id} ${r.text}`).join("; ");
+        out.push(`  - Found by routing: ${w.id}${from ? ` (from ${from})` : ""}${w.evidence ? ` — ${w.evidence}` : ""}`);
+      } else if (m.evidence) {
+        out.push(`  - Found by: ${m.basis} — ${Array.isArray(m.evidence) ? m.evidence.join("; ") : m.evidence}`);
+      }
       if (m.question) out.push(`  - Question for the spec owner: ${m.question}`);
     }
     out.push("");
@@ -504,13 +532,29 @@ export function renderChecklist(model: Model, doc: PlanDoc | undefined, ctx: Pla
   return out.join("\n");
 }
 
-/** The work items of a parsed routing file (the plan reads only id, platform, what and evidence) */
+/** The work items of a parsed routing file, with the requirements each comes from */
 export function routingWorkOf(doc: unknown): RoutingWork[] {
   if (!isRecord(doc) || !Array.isArray(doc.work)) return [];
+  const reqs = new Map(
+    (Array.isArray(doc.requirements) ? doc.requirements : []).filter(isRecord).map((r) => [String(r.id ?? ""), String(r.text ?? "")]),
+  );
   return doc.work.filter(isRecord).map((w) => ({
     id: String(w.id ?? ""),
     platform: String(w.platform ?? ""),
     what: typeof w.what === "string" ? w.what : undefined,
     evidence: typeof w.evidence === "string" ? w.evidence : undefined,
+    requirements: (Array.isArray(w.from) ? w.from : []).map((id) => ({ id: String(id), text: reqs.get(String(id)) ?? "" })),
   }));
+}
+
+/** What the trace reads from a plan: the resolved cases, and the impact entries as nodes of their own */
+export function tracePlan(model: Model, doc: PlanDoc, ctx: PlanContext = {}): TracePlan {
+  const work = new Map((ctx.routingWork ?? []).map((w) => [w.id, w]));
+  return {
+    cases: resolveCases(model, doc, ctx).map((c) => ({ node: c.node, layer: c.layer })),
+    impact: (doc.impact ?? []).map((m) => {
+      const w = m.work ? work.get(m.work) : undefined;
+      return { id: m.id, label: `impact on ${w ? `${w.platform}: ${w.what ?? w.id}` : (m.surface ?? m.id)} — ${m.check}` };
+    }),
+  };
 }

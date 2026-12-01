@@ -3,7 +3,8 @@ import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 import { parse, stringify } from "yaml";
 import { parseIR } from "./parse.ts";
-import { type PlanContext, parsePlan, plannedNodes, renderChecklist, resolveCases, routingWorkOf, runPlanChecks } from "./plan.ts";
+import { type PlanContext, parsePlan, plannedNodes, renderChecklist, resolveCases, routingWorkOf, runPlanChecks, tracePlan } from "./plan.ts";
+import { checkTagCoverage, type Layer, parseJUnit, parseManualRuns, parseOutcomeMarkers, runTrace, type TestCaseResult } from "./trace.ts";
 import type { Finding, Model } from "./types.ts";
 
 const examples = join(import.meta.dirname, "../examples");
@@ -246,7 +247,7 @@ describe("plan: layers", () => {
 
 describe("plan: impact", () => {
   it("asks every impact entry for a case", () => {
-    const fs = check(examplePlan((d) => d.cases.pop()));
+    const fs = check(examplePlan((d) => (d.cases = d.cases.filter((c: { node: string }) => c.node !== "IMP-001"))));
     expect(messages(fs, "plan-coverage")).toEqual(["IMP-001 (impact) has no case"]);
   });
 
@@ -309,9 +310,14 @@ describe("plan: checklist", () => {
     );
   });
 
-  it("renders an impact entry from its routing work item, with no tag", () => {
+  it("renders an impact entry with its tag, and the way back to the spec through routing", () => {
     expect(checklist()).toContain(
-      "- [ ] IMP-001 web: the order history list shows canceled orders — integration (medium)\n  - Check: a canceled order is listed with the status Canceled",
+      [
+        "- [ ] `UC-ORDER-CANCEL-001__IMP-001` web: the order history list shows canceled orders — manual (medium, staging)",
+        "  - Check: a canceled order is listed with the status Canceled",
+        "  - Why manual: the order history screen is not among the generated example's screens, so no automated test drives it",
+        "  - Found by routing: W6 (from R2 The order list shows the cancelled state) — web/account/OrderHistory.tsx:18 (status column reads OrderStatus)",
+      ].join("\n"),
     );
   });
 
@@ -328,5 +334,113 @@ describe("plan: checklist", () => {
     const text = renderChecklist(orderCancel(), undefined);
     expect(text).not.toContain("## Manual");
     expect(text).toContain("- backend: `UC-ORDER-CANCEL-001__RACE-PLACED-pack-cancel`, `UC-ORDER-CANCEL-001__RACE-PACKED-hand_over-cancel`");
+  });
+});
+
+describe("plan: tied to the IR version", () => {
+  it("fails when the IR changed since the plan was decided", () => {
+    const ir = parse(read("order-cancel.usecase.yaml"));
+    ir.source.version = "v2";
+    expect(messages(check(read("order-cancel.plan.yaml"), model(stringify(ir))), "plan-stale")).toEqual([
+      "the plan was decided against IR version v1, but the IR is v2: review each case against the IR diff, then set ir_version",
+    ]);
+  });
+
+  it("asks for ir_version when the IR has a version", () => {
+    expect(messages(check(examplePlan((d) => delete d.ir_version)), "plan-stale")).toEqual([
+      'record ir_version: "v1", the IR version these decisions were made against',
+    ]);
+  });
+
+  it("warns when the IR has no version to tie the plan to", () => {
+    const ir = parse(read("order-cancel.usecase.yaml"));
+    delete ir.source.version;
+    expect(messages(check(read("order-cancel.plan.yaml"), model(stringify(ir))), "plan-stale", "warn")).toEqual([
+      "the IR has no source.version, so the plan cannot be tied to the behavior it was decided against",
+    ]);
+  });
+});
+
+describe("plan: the trace follows the plan", () => {
+  /** The example's results, read as the CLI reads them: test cases and outcome markers */
+  const results = (): TestCaseResult[] =>
+    (["unit", "integration", "e2e"] as Layer[]).flatMap((layer) => {
+      const xml = read(`order-cancel.${layer}-results.xml`);
+      return [...parseJUnit(xml, layer, layer), ...parseOutcomeMarkers(xml, layer, layer)];
+    });
+  const manual = () => parseManualRuns(read("order-cancel.manual-runs.yaml"), "manual-runs.yaml");
+  const trace = (rs: TestCaseResult[], edit: (doc: Record<string, any>) => void = () => {}) => {
+    const m = orderCancel();
+    const { doc } = parsePlan(examplePlan(edit));
+    const traceDoc = parse(read("order-cancel.trace.yaml"));
+    return runTrace(m, rs, traceDoc, undefined, tracePlan(m, doc!, exampleContext()));
+  };
+
+  it("closes every planned layer with the example's results and manual runs", () => {
+    const { rows, findings } = trace([...results(), ...manual()]);
+    expect(findings.filter((f) => f.level === "error")).toEqual([]);
+    expect(rows.find((r) => r.node === "SC-003")).toMatchObject({ planned: ["integration", "manual"], layers: { integration: "Green", manual: "Green" } });
+    expect(rows.find((r) => r.node === "IMP-001")).toMatchObject({ kind: "impact", verdict: "Green" });
+  });
+
+  it("reports a planned layer with no result, even when another layer is Green", () => {
+    const { findings } = trace(results());
+    expect(messages(findings, "trace-plan")).toEqual([
+      "SC-003 (cancellation after packing completes with a fee notice): the plan has a manual case, but no manual run is recorded (--results manual=<runs.yaml>)",
+      "IMP-001 (impact on web: the order history list shows canceled orders — a canceled order is listed with the status Canceled): the plan has a manual case, but no manual run is recorded (--results manual=<runs.yaml>)",
+    ]);
+    const noE2e = trace([...results().filter((t) => t.layer !== "e2e"), ...manual()]);
+    expect(messages(noE2e.findings, "trace-plan")).toEqual([
+      "SC-001 (an order progresses to delivered): the plan routes it to e2e, but no e2e result names it",
+      "SC-002 (cancellation before packing completes free of charge): the plan routes it to e2e, but no e2e result names it",
+    ]);
+  });
+
+  it("asks no negative control of a node confirmed only by a manual run", () => {
+    const { findings } = trace([...results(), ...manual()]);
+    expect(findings.filter((f) => f.check === "trace-nc" && f.message.startsWith("IMP-001"))).toEqual([]);
+  });
+
+  it("counts a failed manual run as Red", () => {
+    const failed = manual().map((t) => (t.name.startsWith("UC-ORDER-CANCEL-001__IMP-001") ? { ...t, status: "Red" as const } : t));
+    expect(trace([...results(), ...failed]).rows.find((r) => r.node === "IMP-001")?.verdict).toBe("Red");
+  });
+});
+
+describe("plan: manual runs", () => {
+  it("reads each run as a result at the manual layer, named by its tag", () => {
+    expect(manualRuns().map((t) => [t.layer, t.status, t.name])).toEqual([
+      ["manual", "Green", "UC-ORDER-CANCEL-001__SC-003 (support reviewer, 2026-11-30 staging)"],
+      ["manual", "Green", "UC-ORDER-CANCEL-001__IMP-001 (release tester, 2026-11-30 staging)"],
+    ]);
+  });
+
+  it("rejects a run without evidence, with an unknown result, or without a date", () => {
+    const run = (r: Record<string, unknown>) => () =>
+      parseManualRuns(stringify({ manual_runs: [{ tag: "UC-X__SC-001", result: "pass", by: "qa", at: "2026-12-01", evidence: "e", ...r }] }), "runs.yaml");
+    expect(run({ evidence: "" })).toThrow("runs.yaml: manual_runs[0]: evidence is required");
+    expect(run({ result: "ok" })).toThrow("result must be one of pass | fail | blocked");
+    expect(run({ at: "yesterday" })).toThrow("at must start with YYYY-MM-DD");
+  });
+
+  const manualRuns = () => parseManualRuns(read("order-cancel.manual-runs.yaml"), "manual-runs.yaml");
+});
+
+describe("plan: tag coverage follows the plan", () => {
+  it("asks a test to name an impact entry an automated layer checks, and accepts its tag", () => {
+    const m = orderCancel();
+    const { doc } = parsePlan(examplePlan((d) => (d.cases = d.cases.map((c: any) => (c.node === "IMP-001" ? { node: "IMP-001", layer: "integration" } : c)))));
+    const plan = tracePlan(m, doc!, exampleContext());
+    const unnamed = checkTagCoverage(m, [], plan);
+    expect(unnamed.rows.find((r) => r.id === "IMP-001")?.status).toBe("unnamed");
+    const named = checkTagCoverage(m, [{ path: "history.test.ts", text: 'test("UC-ORDER-CANCEL-001__IMP-001 shows canceled", …)' }], plan);
+    expect(named.rows.find((r) => r.id === "IMP-001")?.status).toBe("named");
+    expect(named.findings.filter((f) => f.check === "trace-tag")).toEqual([]);
+  });
+
+  it("asks nothing of an impact entry only a person checks", () => {
+    const m = orderCancel();
+    const { doc } = parsePlan(read("order-cancel.plan.yaml"));
+    expect(checkTagCoverage(m, [], tracePlan(m, doc!, exampleContext())).rows.some((r) => r.id === "IMP-001")).toBe(false);
   });
 });

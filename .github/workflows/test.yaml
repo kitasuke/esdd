@@ -31,6 +31,7 @@ jobs:
           node src/cli.ts examples/order-cancel.usecase.yaml --bindings examples/order-cancel.bindings.yaml --steps examples/order-cancel.steps.yaml
           node src/cli.ts examples/contact-email.usecase.yaml --bindings examples/contact-email.bindings.yaml
           node src/cli.ts --strict examples/order-cancel.usecase.yaml --plan examples/order-cancel.plan.yaml --trace examples/order-cancel.trace.yaml
+          node src/cli.ts examples/order-cancel.usecase.yaml --plan examples/order-cancel.plan.yaml --trace examples/order-cancel.trace.yaml --results unit=examples/order-cancel.unit-results.xml --results integration=examples/order-cancel.integration-results.xml --results e2e=examples/order-cancel.e2e-results.xml --results manual=examples/order-cancel.manual-runs.yaml
           node src/cli.ts --prd examples/order-cancel.prd.yaml --profile examples/prd-profile.yaml --render > /dev/null
           node src/cli.ts --strict --design examples/order-cancel.design-authored.md examples/order-cancel.design-authored.usecase.yaml
       - name: bundle

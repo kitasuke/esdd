@@ -18,8 +18,8 @@ approved UseCase IR ── the method's routing (derived) ─┐
 routing file (docs/routing.md) ── impact ──────────────┤
 trace.yaml ── untested ────────────────────────────────┤
 test plan (decisions only; --plan checks it) ──────────┴─→ --checklist → manual steps, impact checks, test tags
-   ↓ generation (docs/generation.md) and manual runs
-tests that ran ── --results ──→ behavior trace (docs/trace.md)
+   ↓ generation (docs/generation.md), and manual runs recorded by a person
+test results + manual runs ── --results … --plan ──→ behavior trace: every planned layer has its result
 ```
 
 Each fact is written once:
@@ -31,6 +31,8 @@ Each fact is written once:
 | a node that gets no test, and why | `untested` in [trace.yaml](trace.md#traceyaml--stances-optional) |
 | the other screens and clients the change reaches, with evidence | the [routing file](routing.md)'s work items |
 | priority, environment, level, manual cases, left-out layers, what to check on each impacted surface | the test plan |
+| the IR version those decisions were made against | the test plan's `ir_version` |
+| what a person found when running a manual case or an impact check | the manual run record (`--results manual=`) |
 
 ## What a plan holds, and what it must not
 
@@ -48,6 +50,7 @@ Each fact is written once:
 
 ```yaml
 plan: UC-ORDER-CANCEL-001          # the target usecase
+ir_version: "v1"                   # the IR's source.version the decisions were made against
 routing: order-cancel.routing.yaml # optional: the routing file of the same change, relative to the plan
 omitted_layers:                    # optional: layer → why the project leaves it out on this client
   backend: "..."
@@ -68,6 +71,14 @@ same id a test carries as `<usecase>__<node>` in its name; a rule id stands for 
 rule. A case on a node and layer the method already routes annotates that case; a case on another
 layer adds one. [examples/order-cancel.plan.yaml](../examples/order-cancel.plan.yaml) is the plan
 for the example IR: four cases and one impact entry, against eleven cases the method derives.
+
+### Tied to one version of the IR
+
+A decision holds for the behavior it was made against: a manual reason written for one version of a
+scenario may not fit the next. So the plan records the IR's `source.version` as `ir_version`, and
+`--plan` fails (`plan-stale`) when the IR has another version: review each case against the IR's
+diff, then update `ir_version`. Nodes the new IR adds need no review, since the method routes them.
+An IR with no `source.version` cannot be tied to, which is a warn.
 
 ## The method's routing
 
@@ -110,8 +121,28 @@ tests there.
 clearly, a device or a physical step the test environment does not have. Each manual case carries
 `reason` saying which. "No time to automate" is not such a reason: that case is an automated case
 not written yet, and the trace reports it as uncovered. A manual case is added next to the method's
-cases, not in place of them, and does not count in the trace; its result is recorded where the
-project records manual runs.
+cases, not in place of them.
+
+### Manual runs
+
+A person who runs a manual case or an impact check records the run, named by the tag the checklist
+gives it:
+
+```yaml
+manual_runs:
+  - tag: UC-ORDER-CANCEL-001__SC-003
+    result: pass # pass | fail | blocked
+    by: support reviewer
+    at: "2026-11-30 staging" # starts with YYYY-MM-DD
+    evidence: "screenshot of the fee notice on the canceled order, attached to the release checklist"
+```
+
+`--results manual=<file or dir>` reads it as results at the `manual` layer: `pass` is Green, `fail`
+Red, `blocked` Skip, and `tag`, `by`, `at` and `evidence` are all required, since a run with no one
+and nothing behind it proves nothing. A manual run is evidence a person recorded, not a test whose
+oracle can be broken, so it asks for no negative control.
+[examples/order-cancel.manual-runs.yaml](../examples/order-cancel.manual-runs.yaml) records the
+example's two manual checks.
 
 ## Impact — where else the change shows
 
@@ -130,6 +161,9 @@ already finds those places, with evidence, when it looks for every screen that s
 - `check` says what to look at, as an observable fact. Something the code does that the spec does
   not say is written as `question` and goes back to the spec owner; the plan does not add it to the IR
 - Each impact entry needs a case: its layer is a decision the method cannot make
+- An impact entry is a trace node when the plan is passed with the results: a test names it as
+  `<usecase>__IMP-001`, or a manual run does, and `--tags` with `--plan` asks a test to name every
+  impact entry an automated layer checks
 
 ## The checklist (`--checklist`)
 
@@ -146,16 +180,42 @@ file and render again. It leads with what a person does:
    givens, then each event on its path with its actor, the state it leads to and the transition's
    outcomes (a form-mode scenario renders its given / when / then; a race its state, events, winner
    and outcome). A manual run checks exactly what the automated layers check
-2. **Impact**: each impact entry with its surface (from the routing work item), its layer and what
-   to check. It carries no test tag: it is not an IR node, and the trace would reject one
+2. **Impact**: each impact entry with its tag, its surface, its layer and what to check, and the
+   routing work item and requirement it was found from, which leads back to the spec
 3. **Automated**: one line per layer, listing the `<usecase>__<node>` tags the tests must carry;
    `--tags` checks them later ([trace.md](trace.md#tag-coverage--every-scenario-and-rule-case-named-before-the-first-run---tags))
 4. **Not tested** (from trace.yaml) and **Layers left out**
+
+## Traceability
+
+Every link from the spec to a result is checked, in both directions:
+
+| Link | Checked by |
+| --- | --- |
+| spec → IR | the IR's `source` versions and the approval record ([approval.md](approval.md)) |
+| IR → plan | case node ids resolve in the IR (`plan-node`); `ir_version` equals the IR's version (`plan-stale`) |
+| routing → plan | an impact entry names a client work item of the routing file (`plan-impact`); the checklist shows the requirement it comes from |
+| plan → tests | `--tags` with `--plan`: every scenario, rule case and automated impact entry is named by a test |
+| plan → results | `--results … --plan`: every layer the plan resolved for a node has a result at that layer, a manual run included (`trace-plan`); a Green at another layer does not stand in for it |
+| results → spec | a test's tag names a node, the node is in the IR, the IR names its source |
+
+```bash
+npm run check -- examples/order-cancel.usecase.yaml --plan examples/order-cancel.plan.yaml \
+  --trace examples/order-cancel.trace.yaml \
+  --results unit=examples/order-cancel.unit-results.xml \
+  --results integration=examples/order-cancel.integration-results.xml \
+  --results e2e=examples/order-cancel.e2e-results.xml \
+  --results manual=examples/order-cancel.manual-runs.yaml
+```
+
+With a plan, the trace table gains a `planned` column (the layers the plan resolved) and a `manual`
+column, so a report shows what was decided next to what ran.
 
 ## Checks
 
 | check | level | what it reports |
 | --- | --- | --- |
+| plan-stale | error | `ir_version` missing or different from the IR's `source.version` (a warn when the IR has none) |
 | plan-schema | error | malformed plan: unknown keys, `excluded`, keys that restate behavior, unknown layer / priority / level, `reason` / `level` / `environment` on the wrong layer, an impact entry without id or check, `work` next to `surface` / `basis` / `evidence`, an inline entry without them |
 | plan-usecase | error | the plan names another usecase than the IR, or its IR is not among the inputs |
 | plan-node | error | a case names a node the IR does not have, an outcome, an input cell, or a transition a scenario walks |
@@ -167,6 +227,7 @@ file and render again. It leads with what a person does:
 | plan-manual | error | a manual case without a reason |
 | plan-redundant | warn | a case that only repeats the method's routing, with no decision on it |
 | plan-pending | warn | a pending marker (`TBD`, …) in a reason |
+| trace-plan | error | (`--results … --plan`) a layer the plan resolved for a node, or a manual case, with no result at that layer |
 
 ## Limits
 
