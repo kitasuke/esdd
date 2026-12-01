@@ -340,7 +340,8 @@ written about each one did not stop the next draft from missing it: in a run of 
 ([runs.md](runs.md#a-regression-set)), drafts and reviews that had read those rules still missed one
 or more of them in five cases (the race on a counter, the identity of an anonymous call, the
 leftovers of a lost response, the errors a provider does not document, which environments allow a
-test value, the glossary). So the doc answers each one in a table,
+test value, the glossary). A later draft drew a map overlay once and missed that the map is rebuilt
+under it, which a review of the same feature caught. So the doc answers each one in a table,
 one row per concern, and the check refuses a missing row:
 
 | Concern | Answer |
@@ -350,6 +351,7 @@ one row per concern, and the check refuses a missing row:
 | Lost responses | the other side did the work but the response never came: what is left, and how it is repaired |
 | Undocumented errors | an external service returns an error its documentation does not list |
 | Tightening switches | a switch that tightens access: what was issued before it, the side it falls to when it cannot be read, the environments that allow test values (listed as allowed, not only production refused) |
+| Done once | an action done once (draw, subscribe, register, fetch and keep): what rebuilds or clears the thing it acts on (a screen, a map, a connection, a cache), and what does it again |
 | Terms | the names and wording, checked against the project's glossary |
 
 An answer is the decision, the rows and open points that settle it, or `n/a:` and why. A team adds or
