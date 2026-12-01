@@ -69,6 +69,9 @@ export const DEFAULT_DESIGN_LABELS: DesignDocLabels = {
     // a switch that tightens access: what was issued before it, the side it falls to when it cannot be
     // read, and which environments allow test values (listed as allowed, not only production refused)
     "Tightening switches",
+    // an action done once (draw, subscribe, register, fetch and keep): what rebuilds or clears the thing it
+    // acts on (a screen, a map, a connection, a cache), and what does it again
+    "Done once",
     // names and wording checked against the project's glossary
     "Terms",
   ],

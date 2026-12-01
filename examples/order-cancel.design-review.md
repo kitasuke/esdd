@@ -55,6 +55,7 @@ The same table a design doc carries, filled from the design doc under review
 | Lost responses | the refund job retries 5 times and leaves the order `refund_pending`; what it shows after that is Q2 |
 | Undocumented errors | the refund job retries whatever the provider returns; the design names no error, so Q2 covers the end state |
 | Tightening switches | n/a: nothing is switched on |
+| Done once | n/a: nothing is set up once and kept; each screen reads the order when it opens |
 | Terms | "Canceled" and "Refund in progress" are Q2's proposal; no other new word |
 
 ## Carried in the PRD frame

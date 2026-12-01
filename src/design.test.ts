@@ -48,6 +48,7 @@ const CONCERNS = `
 | Lost responses | n/a: no external call |
 | Undocumented errors | n/a: no external call |
 | Tightening switches | n/a: nothing is switched on |
+| Done once | n/a: nothing is set up once and kept; each screen reads the order when it opens |
 | Terms | checked against the glossary |
 `;
 

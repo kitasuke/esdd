@@ -66,6 +66,7 @@ reach it), the event bus, the refund retries, table and column names.
 | Lost responses | the refund job retries until the payment provider confirms, and the order stays `refund_pending` until then (O6) |
 | Undocumented errors | a refund error the provider does not document is retried like any other; the order stays `refund_pending` (O6) |
 | Tightening switches | n/a: nothing is switched on |
+| Done once | n/a: nothing is set up once and kept; each screen reads the order when it opens |
 | Terms | "Canceled" and "Refund in progress" are the PRD's words; no new word |
 
 ## Open points
