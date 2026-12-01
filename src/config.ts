@@ -32,6 +32,11 @@ export interface EsddConfig {
     previous?: string[];
   };
   /**
+   * Words that mark a rule as a permission or uniqueness promise, added to the built-in English ones
+   * (checks.ts checkRuleKinds): a rule that uses them and has no kind is asked for one
+   */
+  ruleKindWords?: Partial<Record<"permission" | "unique", string[]>>;
+  /**
    * How the design doc check (--design, docs/pdd.md) finds the parts the method adds, for a team whose
    * template uses its own words: the headings of the behavior and open points sections, the open points
    * table's column names, and the markers of proposed rows and rows with no IR place yet

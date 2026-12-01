@@ -3,6 +3,7 @@ import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 import { parse, stringify } from "yaml";
 import { checkScope, runChecks } from "./checks.ts";
+import { configure } from "./config.ts";
 import { renderDigest } from "./digest.ts";
 import { parseIR } from "./parse.ts";
 import { parseSteps, runStepsChecks } from "./steps.ts";
@@ -160,5 +161,64 @@ describe("test layer of a rule's cases", () => {
     expect(missing(ir)).toEqual(["rule RULE-001 has no step definition"]);
     const serverKept = ir.replace("    name: cancellation fee\n", '    name: cancellation fee\n    kind: never\n    property: "a fee is never charged twice"\n');
     expect(missing(serverKept)).toEqual([]);
+  });
+});
+
+describe("rule kinds: a rule worded as a server-kept promise", () => {
+  const FORM = (rule: string, extra = "") => `
+usecase: UC-TEST-WORDS
+name: Notes
+source: { spec: "https://example.com" }
+scenarios:
+  - { id: SC-001, name: add a note, given: ["a record"], when: ["add a note"], then: ["the note shows"] }
+rules:
+${rule}${extra}`;
+  const PERMISSION = `  - id: RULE-001
+    name: note permission
+    cases:
+      - { input: { role: editor }, expected: "can add, edit and delete notes" }
+      - { input: { role: viewer }, expected: "can read notes only" }
+`;
+
+  it("asks for kind: permission when a rule without a kind is worded as a permission", () => {
+    const findings = ruleKinds(check(FORM(PERMISSION)));
+    expect(findings.map((f) => f.message)).toEqual([
+      'rules[RULE-001] (note permission) reads like a permission promise ("permission") but has no kind — mark it kind: permission with its property, so its cases are tested at backend where the server keeps them (or declare rule_kinds_na.permission with why no rule of that kind is needed)',
+    ]);
+    expect(findings[0]!.level).toBe("warn");
+  });
+
+  it("is answered by the kind, or by rule_kinds_na", () => {
+    const kinded = PERMISSION.replace("    cases:", '    kind: permission\n    property: "only editors change notes"\n    cases:');
+    expect(ruleKinds(check(FORM(kinded)))).toEqual([]);
+    expect(ruleKinds(check(FORM(PERMISSION, 'rule_kinds_na:\n  permission: "the screen only hides the buttons; the server check is another usecase"\n')))).toEqual([]);
+  });
+
+  it("matches English words whole, so controller is not a role", () => {
+    const rule = `  - id: RULE-001
+    name: which controller handles the note
+    cases:
+      - { input: "a note from the list", expected: "list controller" }
+      - { input: "a note from the detail", expected: "detail controller" }
+`;
+    expect(ruleKinds(check(FORM(rule)))).toEqual([]);
+  });
+
+  it("takes a team's own words from the configuration", () => {
+    const rule = `  - id: RULE-001
+    name: accès aux notes
+    cases:
+      - { input: { dossier: modifiable }, expected: "ajouter, modifier et supprimer" }
+      - { input: { dossier: consultation }, expected: "lire seulement" }
+`;
+    expect(ruleKinds(check(FORM(rule)))).toEqual([]);
+    configure({ ruleKindWords: { permission: ["accès"] } });
+    try {
+      expect(ruleKinds(check(FORM(rule))).map((f) => f.message)).toEqual([
+        expect.stringContaining('rules[RULE-001] (accès aux notes) reads like a permission promise ("accès")'),
+      ]);
+    } finally {
+      configure({});
+    }
   });
 });

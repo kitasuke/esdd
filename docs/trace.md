@@ -297,7 +297,7 @@ question is asked of the source node. The trace table's NC column shows `verifie
 | trace-usecase | error | trace.yaml's target differs from the IR, or its IR is not among the inputs |
 | trace-schema | error | malformed trace.yaml (unknown keys, malformed `negative_controls`) |
 | trace-failing | warn | tests exist but none is Green (Red / Skip) — expected while acceptance-first tests wait for the implementation |
-| trace-critical | warn | a `critical` scenario has no E2E result |
+| trace-critical | warn | a `critical` scenario has no E2E result (with a plan, only when the plan routes it to e2e) |
 | trace-plan | error | (with `--plan`) a layer the test plan resolved for a node has no result at that layer, or a manual case has no recorded run ([test-plan.md](test-plan.md#traceability)) |
 | trace-nc | error | a node Green through a direct test has no negative control, or a record names a missing node (pending is a warn) |
 | trace-race | warn | a race winner confirmed outside unit / backend, a loser's view confirmed only at E2E, or an untested race |
