@@ -13,6 +13,24 @@ import { findPendingMarker, outcomeTexts, raceWinnerText } from "./text.ts";
 import { enumerateNodes, type NodeKind, raceNodeId, raceOutcomeNodeId, ruleCaseNodeId, type TraceNode, type TracePlan } from "./trace.ts";
 import { cellKey, type Finding, isServerRule, type Model } from "./types.ts";
 
+/** Every check --plan reports, in the order of docs/test-plan.md "Checks" (docs.test.ts keeps the two equal) */
+export const PLAN_CHECKS = [
+  "plan-stale",
+  "plan-schema",
+  "plan-usecase",
+  "plan-node",
+  "plan-duplicate",
+  "plan-layer",
+  "plan-coverage",
+  "plan-untested",
+  "plan-impact",
+  "plan-manual",
+  "plan-redundant",
+  "plan-pending",
+] as const;
+type PlanCheck = (typeof PLAN_CHECKS)[number];
+type PlanCheckName = PlanCheck extends `plan-${infer S}` ? S : never;
+
 export const PLAN_LAYERS = ["unit", "backend", "integration", "e2e", "manual"] as const;
 export type PlanLayer = (typeof PLAN_LAYERS)[number];
 export const PRIORITIES = ["high", "medium", "low"] as const;
@@ -96,7 +114,8 @@ const isText = (v: unknown): v is string => typeof v === "string" && v.trim() !=
 /** Shape the YAML into a PlanDoc. Structural errors accumulate as findings; the doc is returned only when the shape holds */
 export function parsePlan(source: string): { doc: PlanDoc | undefined; findings: Finding[] } {
   const findings: Finding[] = [];
-  const err = (message: string) => findings.push({ level: "error", check: "plan-schema", message });
+  const check: PlanCheck = "plan-schema";
+  const err = (message: string) => findings.push({ level: "error", check, message });
   let raw: unknown;
   try {
     raw = parseYaml(source);
@@ -265,7 +284,7 @@ export function resolveCases(model: Model, doc: PlanDoc | undefined, ctx: PlanCo
 
 export function runPlanChecks(doc: PlanDoc, model: Model, ctx: PlanContext = {}): Finding[] {
   const out: Finding[] = [];
-  const add = (level: Finding["level"], check: string, message: string) => out.push({ level, check: `plan-${check}`, message });
+  const add = (level: Finding["level"], check: PlanCheckName, message: string) => out.push({ level, check: `plan-${check}`, message });
 
   if (doc.plan !== model.ir.usecase) {
     add("error", "usecase", `plan names ${doc.plan}, but the IR is ${model.ir.usecase}`);

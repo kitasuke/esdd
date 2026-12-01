@@ -156,6 +156,11 @@ describe("plan: schema", () => {
 });
 
 describe("plan: nodes", () => {
+  it("rejects a plan for another usecase", () => {
+    const fs = check(examplePlan((d) => (d.plan = "UC-OTHER-001")));
+    expect(messages(fs, "plan-usecase")).toEqual(["plan names UC-OTHER-001, but the IR is UC-ORDER-CANCEL-001"]);
+  });
+
   it("rejects a node the IR does not have", () => {
     const fs = check(examplePlan((d) => d.cases.push({ node: "SC-009", layer: "manual", reason: "x" })));
     expect(messages(fs, "plan-node")).toEqual(["cases[4] SC-009: no node SC-009 in UC-ORDER-CANCEL-001 (nor an impact entry)"]);
