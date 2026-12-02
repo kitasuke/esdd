@@ -34,8 +34,8 @@ draft change → its CI runs the full suite
   ([No false greens](generation.md#no-false-greens)), and, when the change decides which of two
   values wins, which parameters the base fills in or normalizes when the page opens: the author
   does not see the implementation, so it cannot avoid an address the fill-ins rebuild by itself.
-  It tells the author not to put tags in test names when the IR is not committed with the
-  change. When the author is done, the implementer takes the author's commit as it is, freezes it, and fixes the implementation
+  It tells the author not to put tags in test names when the IR will not be committed by
+  the time the change merges. When the author is done, the implementer takes the author's commit as it is, freezes it, and fixes the implementation
   until the suite is Green without editing it. A scenario that stays Red is handled as in
   [acceptance-first](generation.md#acceptance-first): a different reading of the spec is a question; a
   test defect (it passes without checking the state its name claims, or its locator cannot

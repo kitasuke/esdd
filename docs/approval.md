@@ -32,7 +32,8 @@ documentation are not approved IRs.
 - `<domain>` groups usecases the same way your test scenarios are grouped, so an IR
   and the tests generated from it can be found side by side
 - The step definitions (`<usecase-id>.steps.yaml`, [generation.md](generation.md#step-definitions-and-scenario-files))
-  sit next to the approved IR and are reviewed in the same change
+  sit next to the approved IR. They map the IR to test code, so they are reviewed in the
+  test change, not in the IR-only change ([below](#review-and-merge))
 
 ## The approval record
 

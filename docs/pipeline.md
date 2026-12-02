@@ -495,8 +495,9 @@ ones are appended to their list, so the diff shows only what changed
 
 This is what makes the loop sustainable operationally:
 
-- **A behavior change travels as an IR diff in the same PR as the feature change.**
-  This is the only mechanism that keeps spec and tests from drifting apart.
+- **A behavior change travels as an IR diff, approved and merged before the feature
+  change** ([approval.md](approval.md#review-and-merge)); the feature change and its tests
+  cite that IR. This is the only mechanism that keeps spec and tests from drifting apart.
 - If full regeneration were the only tool, every small change would put the entire
   approved IR back under review, and the practice would not survive.
 - The flow is one-directional and always starts from the spec. **If rewriting the IR
