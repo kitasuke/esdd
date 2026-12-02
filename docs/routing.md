@@ -201,11 +201,13 @@ node src/cli.ts --routing <routing.yaml> [<routing.yaml> ...] [--config <config.
 
 | check | fails when |
 | --- | --- |
-| routing-shape | the file is not a mapping; `source`, `verdict`, `requirements` or `work` is missing; a section is not a list of mappings |
+| routing-shape | the file is not a mapping; `source`, `source.base`, `verdict`, `requirements` or `work` is missing; a section is not a list of mappings |
 | routing-enum | a verdict, platform, kind, need status or work status outside the vocabulary; `pending` on work that is not verification |
 | routing-ids | an item without an id, or an id used twice within requirements, work or questions |
 | routing-refs | `from` that is not a requirement; `depends_on`, `stopped` or `resolved_as` that is not a work id (`resolved_as: not_routed` is allowed) |
 | routing-cycle | `depends_on` has a cycle |
+| routing-decision | a `decision` item that no work depends on |
+| routing-feedback | a resolved feedback entry whose stopped work does not depend (through any chain) on the work it was resolved as |
 | routing-status | `done`, `in-progress` or `deferred` without its note in parentheses |
 | routing-recommended | `recommended` is not one of the question's options, or a question has neither options nor a proposal |
 | routing-verdict | `client-only` while client work waits (through any chain) on server work that is not done; `server-first` while none does; `no-client` with client work; `blocked` without questions. Deferred work is not counted |

@@ -128,7 +128,8 @@ however small, needs a new approval. Two rules keep the hash meaningful:
   if anything other than the versions in `source` and `source.approval` differs, parse both and
   compare the remaining content. Any real difference (a reordered list, a changed
   value) means you would be committing a version nobody approved — stop. A
-  formatting-only difference may proceed; say so in the change description
+  formatting-only difference may proceed; say so in the change description.
+  `--approved --frozen <draft>` makes this comparison (`approval-binding`)
 
 Count an approval only if all of these hold:
 

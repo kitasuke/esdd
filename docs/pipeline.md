@@ -318,7 +318,8 @@ which ones are asked rather than assumed, and how far a proposal reaches.
   another needs its places fixed one by one). The IR file is edited in place with its comments, order and quoting kept
   (flow collections and comment spacing come out in the YAML library's normal form), so the diff
   is the round's result. Ids the IRs do not carry are reported, not ignored.
-  `--answers` reads only `id`, `answer`, `accepted`, `by` and `at`; the ledger may carry more, and
+  `--answers` reads only `id`, `answer`, `accepted`, `by` and `at`, and refuses an answer without `by` and `at`
+  or a decision without `source`; the ledger may carry more, and
   two more fields are worth carrying from the start, because they are what gets lost when answers
   arrive in chat: `source` (where the decision was made: a message link, a comment, "spoken, by X
   on Y") and `applies_to` (the spec item and the IR places the answer changed, as the run names

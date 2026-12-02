@@ -735,10 +735,22 @@ scenarios:`,
   });
 
   it("races: reports an undefined state", () => {
-    const src = RACE(`{ state: NOPE, between: [go, go], winner: go, outcome: ["x"] }`);
+    const src = RACE(`{ state: NOPE, between: [go, nope], winner: go, outcome: ["x"] }`);
     expect(errorsOf(check(src), "races").map((f) => f.message)).toContainEqual(
       expect.stringContaining("undefined state: NOPE"),
     );
+  });
+
+  it("races: rejects the same event twice, and two events of one actor", () => {
+    const twoOperatorEvents = (race: string) =>
+      RACE(race).replace("  - { id: go, actor: operator }", "  - { id: go, actor: operator }\n  - { id: hold, actor: operator }");
+    const structure = (src: string) => parseIR(src).findings.filter((f) => f.check === "structure").map((f) => f.message);
+    expect(structure(twoOperatorEvents(`{ state: A, between: [go, go], winner: go, outcome: ["x"] }`))).toEqual([
+      "races[0]: between names go twice; the same event arriving twice is a rule with a case per way it arrives, not a race",
+    ]);
+    expect(structure(twoOperatorEvents(`{ state: A, between: [go, hold], winner: go, outcome: ["x"] }`))).toEqual([
+      "races[0]: go and hold are both operator's; a race is between events of different actors",
+    ]);
   });
 
   it("races: reports an undefined event", () => {

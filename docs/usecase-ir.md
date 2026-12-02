@@ -117,7 +117,8 @@ inventing a more natural-looking one.
 
 `races` pairs events of different actors. The same event arriving twice (a double press, two people doing
 the same thing at once) is not a race between two events; write it as a rule with one case per way it can
-arrive ([scenarios / rules](#scenarios--rules)), with what the user sees as `expected`.
+arrive ([scenarios / rules](#scenarios--rules)), with what the user sees as `expected`. The checker rejects a
+race that names one event twice or two events of the same actor.
 
 One answer often settles many races ("the operator's cancel wins over whatever the driver does, in any
 state"), so one declaration can cover them. `state` may list states, and `between` may name one event,

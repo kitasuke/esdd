@@ -4,7 +4,7 @@
 //   node src/cli.ts <ir.yaml> [<ir.yaml> ...] [--definitions <definitions.yaml>]
 //                   [--bindings <bindings.yaml>] [--steps <steps.yaml>] [--suggest-paths] [--json] [--strict]
 //                   [--results <unit|backend|integration|e2e|manual>=<junit.xml|dir|go-test.json|log|runs.yaml> ...]
-//                   [--trace <trace.yaml>] [--scenarios <dir>] [--tags <test file> ...] [--tag-map <map.tsv> ...] [--approved]
+//                   [--trace <trace.yaml>] [--scenarios <dir>] [--tags <test file> ...] [--tag-map <map.tsv> ...] [--approved [--frozen <draft.yaml> ...]]
 //   node src/cli.ts <ir.yaml> [<ir.yaml> ...] --digest [--profile <profile.yaml>]
 //   node src/cli.ts <ir.yaml> [<ir.yaml> ...] --answers <ledger.yaml>
 //   node src/cli.ts <ir.yaml> [<ir.yaml> ...] --questions [--profile <profile.yaml>]
@@ -33,6 +33,8 @@
 // in a file that carries no tag itself (docs/trace.md "Tags for an IR that is not committed").
 // --approved checks the IRs as approved IRs (docs/approval.md): the approval record and spec version
 // are required, the file name must match the usecase id, and pending markers become errors.
+// --frozen <draft> (with --approved, repeatable) compares each approved IR with the frozen draft of the same
+// usecase whose hash was approved: parsed, only the versions in source and source.approval may differ.
 // --digest runs no checks: it prints each IR as the approval digest, Markdown for the approver
 // (one item per line, input coverage and assumptions as tables — docs/approval.md); --profile sets
 // its labels (the profile's digest key).
@@ -70,7 +72,7 @@ import { parseBindings, runBindingsChecks } from "./bindings.ts";
 import { checkScope, coveredCells, inputConditions, runChecks } from "./checks.ts";
 import { loadObservationNames } from "./definitions.ts";
 import { renderDigest } from "./digest.ts";
-import { checkApproved, escalatePending } from "./approval.ts";
+import { checkApproved, checkBinding, escalatePending } from "./approval.ts";
 import { checkDesign, checkReportConcerns, parseDesignDoc } from "./design.ts";
 import { existsSync } from "node:fs";
 import { configure, type EsddConfig } from "./config.ts";
@@ -128,6 +130,7 @@ interface Args {
   json: boolean;
   strict: boolean;
   approved: boolean;
+  frozen: string[];
   digest: boolean;
   questions: boolean;
   prd?: string;
@@ -167,6 +170,7 @@ function parseArgs(argv: string[]): Args {
     json: false,
     strict: false,
     approved: false,
+    frozen: [],
     digest: false,
     questions: false,
     render: false,
@@ -213,6 +217,9 @@ function parseArgs(argv: string[]): Args {
       args.strict = true;
     } else if (a === "--approved") {
       args.approved = true;
+    } else if (a === "--frozen") {
+      const p = argv[++i];
+      if (p) args.frozen.push(p);
     } else if (a === "--digest") {
       args.digest = true;
     } else if (a === "--questions") {
@@ -540,7 +547,7 @@ async function main(): Promise<void> {
   }
   if (args.files.length === 0 && args.bindings.length === 0 && args.steps.length === 0) {
     console.error(
-      "usage: node src/cli.ts <ir.yaml> [--definitions <path>] [--bindings <path>] [--steps <path>] [--suggest-paths] [--json] [--strict] [--approved] [--digest [--profile <path>]] [--answers <ledger.yaml>] [--questions [--profile <path>]] [--prd <frame> [--profile <path>] [--render | --rendered <prd.md>]] [--design <doc.md> <ir.yaml> ...] [--concerns <review.md> ...] [--routing <routing.yaml> ...] [--plan <plan.yaml> [--checklist]] [--results <layer>=<path> ...] [--trace <path>] [--scenarios <dir>] [--tags <test file> ...] [--tag-map <map.tsv> ...] [--config <config.ts>]",
+      "usage: node src/cli.ts <ir.yaml> [--definitions <path>] [--bindings <path>] [--steps <path>] [--suggest-paths] [--json] [--strict] [--approved [--frozen <draft.yaml> ...]] [--digest [--profile <path>]] [--answers <ledger.yaml>] [--questions [--profile <path>]] [--prd <frame> [--profile <path>] [--render | --rendered <prd.md>]] [--design <doc.md> <ir.yaml> ...] [--concerns <review.md> ...] [--routing <routing.yaml> ...] [--plan <plan.yaml> [--checklist]] [--results <layer>=<path> ...] [--trace <path>] [--scenarios <dir>] [--tags <test file> ...] [--tag-map <map.tsv> ...] [--config <config.ts>]",
     );
     process.exit(2);
   }
@@ -738,6 +745,17 @@ async function main(): Promise<void> {
   const jsonOut: Record<string, unknown>[] = [];
   // Index parsed IRs by usecase id for the --bindings cross-check
   const models = new Map<string, Model>();
+  // --frozen drafts by usecase id, compared with the approved IR of the same usecase
+  const frozenByUsecase = new Map<string, { file: string; raw: unknown }>();
+  for (const file of args.frozen) {
+    const raw: unknown = parseYaml(readOrExit(file));
+    const usecase = typeof raw === "object" && raw !== null ? (raw as Record<string, unknown>)["usecase"] : undefined;
+    if (typeof usecase !== "string") {
+      console.error(`--frozen ${file} has no usecase id`);
+      process.exit(2);
+    }
+    frozenByUsecase.set(usecase, { file, raw });
+  }
 
   for (const file of args.files) {
     let source: string;
@@ -769,6 +787,14 @@ async function main(): Promise<void> {
       if (args.approved) {
         findings = escalatePending(findings);
         findings.push(...checkApproved(model, file));
+        if (args.frozen.length > 0) {
+          const frozen = frozenByUsecase.get(model.ir.usecase);
+          if (frozen) {
+            findings.push(...checkBinding(parseYaml(source), frozen.raw, frozen.file));
+          } else {
+            findings.push({ level: "error", check: "approval-binding", message: `no --frozen draft names ${model.ir.usecase}` });
+          }
+        }
       }
     }
 
