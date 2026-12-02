@@ -602,7 +602,18 @@ function expandRaces(decls: RaceDecl[], cells: Map<string, Cell[]>, events: Map<
     const at = `races[${i}]`;
     const base = { winner: r.winner, outcome: r.outcome, declaration: i };
     if (r.between.length === 2) {
-      return toArray(r.state).map((state) => ({ ...base, state, between: [r.between[0], r.between[1]!] as [string, string] }));
+      const [a, b] = [r.between[0], r.between[1]!];
+      // a race is between two events of different actors; the same event twice is a rule (docs/usecase-ir.md)
+      if (a === b) {
+        err(`${at}: between names ${a} twice; the same event arriving twice is a rule with a case per way it arrives, not a race`);
+        return [];
+      }
+      const [actorA, actorB] = [events.get(a)?.actor, events.get(b)?.actor];
+      if (actorA !== undefined && actorA === actorB) {
+        err(`${at}: ${a} and ${b} are both ${actorA}'s; a race is between events of different actors`);
+        return [];
+      }
+      return toArray(r.state).map((state) => ({ ...base, state, between: [a, b] as [string, string] }));
     }
     const [a] = r.between;
     const actor = events.get(a)?.actor;
