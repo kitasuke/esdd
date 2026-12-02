@@ -342,13 +342,15 @@ or more of them in five cases (the race on a counter, the identity of an anonymo
 leftovers of a lost response, the errors a provider does not document, which environments allow a
 test value, the glossary). A later draft drew a map overlay once and missed that the map is rebuilt
 under it, which a review of the same feature caught. Another draft and its review both gave a job run
-by a one-minute schedule a 58-second run, and the scheduler skipped every other run. So the doc answers each one in a table,
+by a one-minute schedule a 58-second run, and the scheduler skipped every other run. A review of a migration took the doc's "only the calling component
+may call this" at its word, while that component passed the signed-in user through, so the check refused
+every call; the concern once asked only about calls with no signed-in user. So the doc answers each one in a table,
 one row per concern, and the check refuses a missing row:
 
 | Concern | Answer |
 | --- | --- |
 | Concurrent requests | two requests at once against a count, a limit or a unique value: what serializes them |
-| Unauthenticated requests | calls made inside a request with no signed-in user: whose permission each one downstream checks |
+| Downstream identity | each call one component makes to another inside a request: whose identity the callee sees (the signed-in user passed through, the calling component, or none when nobody is signed in), and whether the callee's permission check accepts it |
 | Lost responses | the other side did the work but the response never came: what is left, and how it is repaired |
 | Undocumented errors | an external service returns an error its documentation does not list |
 | Tightening switches | a switch that tightens access: what was issued before it, the side it falls to when it cannot be read, the environments that allow test values (listed as allowed, not only production refused) |

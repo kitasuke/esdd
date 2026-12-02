@@ -62,7 +62,7 @@ reach it), the event bus, the refund retries, table and column names.
 | Concern | Answer |
 | --- | --- |
 | Concurrent requests | pack and cancel are serialized by the row lock on the order; a second cancel meets the unique `order_id` (O3, O9) |
-| Unauthenticated requests | n/a: only the signed-in customer who placed the order calls cancel |
+| Downstream identity | n/a: only the signed-in customer who placed the order calls cancel, and no component calls another on the customer's behalf |
 | Lost responses | the refund job retries until the payment provider confirms, and the order stays `refund_pending` until then (O6) |
 | Undocumented errors | a refund error the provider does not document is retried like any other; the order stays `refund_pending` (O6) |
 | Tightening switches | n/a: nothing is switched on |

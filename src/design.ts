@@ -6,7 +6,7 @@
 //   - the open points: unique ids, each with a proposal and who decides
 //   - coverage: every IR item has a row or is named elsewhere in the doc (left to another part, no row)
 //   - the concerns: one answered row per concern a design misses when nobody asks (concurrent requests,
-//     unauthenticated requests, lost responses, ...). A review report carries the same table (--concerns),
+//     the identity a downstream call carries, lost responses, ...). A review report carries the same table (--concerns),
 //     and the ids its answers cite are in the report's own question list
 // The doc stays in the team's own template; only the headings and markers are read, and a project names
 // them in its own words (config designDoc).
@@ -60,8 +60,10 @@ export const DEFAULT_DESIGN_LABELS: DesignDocLabels = {
   concerns: [
     // two requests at once against a count, a limit or a unique value: read-then-compare needs a lock
     "Concurrent requests",
-    // a call made inside a request with no signed-in user: each permission downstream sees that identity
-    "Unauthenticated requests",
+    // each call one component makes to another inside a request: whose identity the callee sees (the
+    // signed-in user passed through, the calling component, or none when nobody is signed in), and whether
+    // the callee's permission check accepts it
+    "Downstream identity",
     // the other side did the work but the response never came: what is left behind, and how it is repaired
     "Lost responses",
     // an external service returns an error its documentation does not list
