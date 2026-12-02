@@ -3,7 +3,7 @@
 A checked UseCase IR holds the spec's behavior in a form a machine can enumerate
 (states×events exhaustiveness, races, a stance for every input cell). The behavior trace
 reuses that universe as is and cross-checks that **every node is confirmed by a test that
-actually ran**, at one of four layers:
+actually ran**, at one of five layers:
 
 | Layer | What it is |
 | --- | --- |

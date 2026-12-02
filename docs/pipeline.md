@@ -401,7 +401,7 @@ rules, not from how confident the proposer feels:**
 | --- | --- | --- |
 | **Must ask** | contradictions in the spec; anything touching money, legal or compliance, personal data, or safety; a critical gap (undefined combination, dead end) whose proposal has no basis in the spec or in an existing feature | marked `TBD`; asked explicitly; blocks approval until answered |
 | **Assume** | everything else with a basis: text, format or empty/failed handling checked against the existing screen, behavior "the same as" a feature the spec names, races with an obvious winner, gaps the spec's own nearby rules settle, platform facts (the OS suspending the app wins over a tap; a result that arrives after the user left the screen is not shown) | the proposal is applied to the IR as a declared assumption (`ASSUMED(<id>)`, [usecase-ir.md](usecase-ir.md#assumptions-and-the-question-list)); listed for review |
-| **Note** | suggestions (candidate events the spec does not mention, scope questions) | in the report only |
+| **Note** | suggestions (candidate events the spec does not mention) | in the report only |
 
 At approval the owner sees two things: the answers to the must-ask questions, and the
 list of assumptions — question, applied answer, basis. Approving the IR accepts every

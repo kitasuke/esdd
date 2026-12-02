@@ -9,7 +9,8 @@ and often the PRD never states it. This document covers reading a design doc as 
 
 The IR stays the single source of behavior. A design doc is read in the same conversion as the PRD,
 under the same input mode ([pipeline.md](pipeline.md#input-modes--who-answers-the-questions)) and the
-same review rounds; nothing in this document adds a check to the checker.
+same review rounds. The checks this document adds (`--design`, `--concerns`) compare the design doc
+with the IR; behavior is still checked on the IR.
 
 ## What in a design doc is spec
 

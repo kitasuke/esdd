@@ -43,7 +43,7 @@ draft change → its CI runs the full suite
   frozen again. Mark the freeze in the history so it can be checked, not just promised: the
   author's commits carry a fixed trailer (taking the commit as it is keeps the message), the
   frozen files are the files those commits added, and the freeze starts at the first of them.
-  A check before the change opens fails when an author's commit touches anything but tests and
+  The run's own check before the change opens (the checker does not read history) fails when an author's commit touches anything but tests and
   fakes, or when a later commit without the trailer touches a frozen file. Files the change
   only edits are not frozen, since the implementer may have to fix existing fixtures. A
   re-freeze is another commit with the same trailer. If the step times show an author ran but
@@ -272,7 +272,8 @@ sources it came from (the ticket and the person's change), what it shows and wha
 a blind trial, drop every example whose source is the trial's ticket or change, together with its
 citations in the rule text; what is left cannot hand the generator the answer. A search of the
 copied rules for the ticket's id and for words the person decided stays as a backstop, and
-whatever it finds goes in the trial's report. Check the file mechanically: unique ids, a source on
+whatever it finds goes in the trial's report. Check the file mechanically in the run's own checks
+(the checker does not read it): unique ids, a source on
 each example, every citation pointing at an example, and no ticket id in the rule text outside
 the examples.
 

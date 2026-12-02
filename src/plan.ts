@@ -67,7 +67,7 @@ export interface PlanImpact {
 export interface PlanDoc {
   /** Target usecase id */
   plan: string;
-  /** The IR's source.version the decisions were made against: a newer IR sends the plan back to review */
+  /** The IR's version (irVersion: source.version, then each source.sources version) the decisions were made against: a newer IR sends the plan back to review */
   ir_version?: string;
   /** The routing file of the same change, relative to the plan (docs/routing.md) */
   routing?: string;
@@ -133,7 +133,7 @@ export function parsePlan(source: string): { doc: PlanDoc | undefined; findings:
   }
   if (!isText(raw.plan)) err("plan must be a string holding the target usecase id");
   if (raw.routing !== undefined && !isText(raw.routing)) err("routing must be the path of the routing file");
-  if (raw.ir_version !== undefined && !isText(raw.ir_version)) err("ir_version must be the IR's source.version, as a string");
+  if (raw.ir_version !== undefined && !isText(raw.ir_version)) err("ir_version must be the IR's version (source.version, then each source.sources version, joined with \" + \"), as a string");
   if (raw.cases !== undefined && !Array.isArray(raw.cases)) err("cases must be a list");
 
   if (raw.omitted_layers !== undefined) {
