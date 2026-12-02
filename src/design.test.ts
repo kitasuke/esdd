@@ -44,7 +44,7 @@ const CONCERNS = `
 | Concern | Answer |
 | --- | --- |
 | Concurrent requests | the row lock serializes them |
-| Unauthenticated requests | n/a: every call is signed in |
+| Downstream identity | n/a: no component calls another |
 | Lost responses | n/a: no external call |
 | Undocumented errors | n/a: no external call |
 | Tightening switches | n/a: nothing is switched on |

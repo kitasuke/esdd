@@ -51,7 +51,7 @@ The same table a design doc carries, filled from the design doc under review
 | Concern | Finding |
 | --- | --- |
 | Concurrent requests | pack and cancel run in one transaction with a row lock; a second cancel meets the unique `order_id` (Q6, W1) |
-| Unauthenticated requests | n/a: every call in the design is made by the signed-in customer or the warehouse |
+| Downstream identity | n/a: every call is made by the signed-in customer or the warehouse, and no component calls another on their behalf |
 | Lost responses | the refund job retries 5 times and leaves the order `refund_pending`; what it shows after that is Q2 |
 | Undocumented errors | the refund job retries whatever the provider returns; the design names no error, so Q2 covers the end state |
 | Tightening switches | n/a: nothing is switched on |
