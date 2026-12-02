@@ -85,7 +85,7 @@ say what the screen's elements and copy are. Neither says which test operation a
 is. Without that, every generation run interprets the prose again, and two runs can
 interpret it differently. Two artifacts close that gap:
 
-- **Step definitions** (`<usecase>.steps.yaml`, reviewed with the IR and the bindings) — the
+- **Step definitions** (`<usecase>.steps.yaml`, reviewed against the IR, with the bindings and the tests) — the
   step vocabulary. Every phrase a test has to set up, perform or check maps to a driver
   or harness call: start states to fixtures, `given` texts to the state they describe,
   events to a screen method (or a fixture for `actor: system`), and outcome texts to an
@@ -171,8 +171,8 @@ question list.
 
 - **Name**: every test carries `<usecase>__<node>` ([trace.md](trace.md#tags--put-usecase__node-in-the-test-name)):
   one test per scenario (`SC-001`), one row per rule case (`RULE-001-c1`). Do not merge
-  scenarios to share setup; share it through fixtures instead. When the IR is not committed
-  with the change, the tag goes in a tag map instead of the name
+  scenarios to share setup; share it through fixtures instead. When the IR is not in the
+  repository once the change merges, the tag goes in a tag map instead of the name
   ([trace.md](trace.md#tags-for-an-ir-that-is-not-committed--a-tag-map---tag-map))
 - **Header**: every generated file starts with the IR path, the `source.version` it was
   approved at, the nodes it covers, and the no-invention line. A header whose version
