@@ -61,6 +61,12 @@ describe("scenario steps", () => {
     );
   });
 
+  it("rejects a step with a key other than when and then, so a misspelled then cannot drop its results", () => {
+    const source = IR("    steps:\n      - when: open the memo\n        then: [the memo body is shown]\n      - when: reload\n        thne: [an error is shown]");
+    expect(errors(source)).toEqual([expect.stringContaining("steps[1] has unknown keys: thne")]);
+    expect(errors(IR("    steps:\n      - open the memo"))).toEqual([expect.stringContaining("steps[0] must be a { when, then } mapping")]);
+  });
+
   it("requires at least one then across the steps in form mode, as with then", () => {
     expect(errors(IR("    steps:\n      - when: open the memo"))).toEqual([
       expect.stringContaining("given / when / then are all required"),
