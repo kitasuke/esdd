@@ -354,7 +354,7 @@ one row per concern, and the check refuses a missing row:
 | Downstream identity | each call one component makes to another inside a request: whose identity the callee sees (the signed-in user passed through, the calling component, or none when nobody is signed in), and whether the callee's permission check accepts it |
 | Lost responses | the other side did the work but the response never came: what is left, and how it is repaired |
 | Undocumented errors | an external service returns an error its documentation does not list |
-| Tightening switches | a switch that tightens access: what was issued before it, the side it falls to when it cannot be read, the environments that allow test values (listed as allowed, not only production refused) |
+| Tightening switches | a switch that tightens access: what was issued before it, the side it falls to when it cannot be read, the environments that allow test values (listed as allowed, not only production refused), and every caller that sends the credential (screens, scripts, tests, other services), found by searching the clients for where they read it rather than taken from the design doc |
 | Done once | an action done once (draw, subscribe, register, fetch and keep): what rebuilds or clears the thing it acts on (a screen, a map, a connection, a cache), and what does it again |
 | Periodic jobs | a job that runs on a schedule: how long a run lasts against the interval (a scheduler skips or overlaps the next run), and what a failed run leaves until the next one |
 | Terms | the names and wording, checked against the project's glossary |
@@ -461,7 +461,10 @@ consequence is right, stay with the reviewer.
    point for each of three things: what happens to sessions, tokens and credentials issued before it
    (and when and how they stop working, if they keep working); which way it falls when its value
    cannot be read (and how that window is watched, if it falls open); and what happens to existing
-   tests, scripts and test accounts that use the old path. In one trial, both the drafted design doc
+   tests, scripts and test accounts that use the old path. The callers are found by searching the
+   clients for every place that reads and sends the credential (screens, scripts, tests, other
+   services), not taken from the design doc's list: in one review, the design doc named the main
+   requests but missed the login screen's own request and a separate set of routes. In one trial, both the drafted design doc
    and the review of the team's earlier version missed the first two; the team added them during
    implementation
 5. **Keep open points in one list.** One per unit of work rather than per row, each with a proposal and who decides, in the doc rather than
