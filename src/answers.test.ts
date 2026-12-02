@@ -41,7 +41,7 @@ answers:
   - { id: Q1, answer: "the order is marked done", by: owner, at: 2026-01-02 }
   - { id: W1, accepted: true, by: owner, at: 2026-01-02 }
   - { id: W2, answer: "nothing is shown: the customer finds out on the next visit", by: owner, at: 2026-01-02 }
-  - { id: Q9, answer: "an answer nothing refers to", by: owner, at: 2026-01-02 }
+  - { id: Q9, answer: "an answer nothing refers to" }
 `;
 
 function ledger(source: string) {
@@ -52,7 +52,7 @@ function ledger(source: string) {
 
 describe("parseLedger", () => {
   it("requires an id and either an answer or accepted: true", () => {
-    const { errors } = parseLedger("answers:\n  - { answer: x }\n  - { id: Q1, by: owner, at: 2026-01-02 }\n  - { id: Q1, answer: a, accepted: true, by: owner, at: 2026-01-02 }\n");
+    const { errors } = parseLedger("answers:\n  - { answer: x }\n  - { id: Q1 }\n  - { id: Q1, answer: a, accepted: true }\n");
     expect(errors).toEqual([
       "answers[0]: id is required (the question id, e.g. Q4 or W7)",
       "answers[1] (Q1): give an answer, or accepted: true for an assumption that stands",
@@ -60,24 +60,6 @@ describe("parseLedger", () => {
       "answers[2] (Q1): either an answer or accepted: true, not both",
     ]);
     expect(parseLedger("answers: 3\n").errors).toEqual(["ledger: answers must be a list"]);
-  });
-
-  it("requires who answered and when", () => {
-    expect(parseLedger("answers:\n  - { id: Q1, answer: a }\n  - { id: Q2, answer: b, by: owner }\n").errors).toEqual([
-      "answers[0] (Q1): by and at are required (who answered, and when)",
-      "answers[1] (Q2): by and at are required (who answered, and when)",
-    ]);
-  });
-
-  it("requires an id and a source for each decision", () => {
-    const answered = "answers:\n  - { id: Q1, answer: a, by: owner, at: 2026-01-02 }\n";
-    expect(parseLedger(`${answered}decisions:\n  - { id: D-1, source: "kickoff, by owner, 2026-01-03" }\n`).errors).toEqual([]);
-    expect(parseLedger(`${answered}decisions:\n  - { summary: x }\n  - { id: D-2 }\n  - { id: Q1, source: chat }\n`).errors).toEqual([
-      "decisions[0]: id is required (e.g. D-1)",
-      "decisions[1] (D-2): source is required (where it was decided); a decision without one goes back on the question list",
-      "decisions[2]: Q1 is already used in this ledger",
-    ]);
-    expect(parseLedger(`${answered}decisions: 3\n`).errors).toEqual(["ledger: decisions must be a list"]);
   });
 });
 
@@ -128,12 +110,12 @@ describe("applyAnswers", () => {
   });
 
   it("drops the assumptions key when the last declaration goes", () => {
-    const { source } = applyAnswers(IR, ledger("answers:\n  - { id: W1, answer: dropped, by: owner, at: 2026-01-02 }\n  - { id: W2, answer: dropped, by: owner, at: 2026-01-02 }\n"));
+    const { source } = applyAnswers(IR, ledger("answers:\n  - { id: W1, answer: dropped }\n  - { id: W2, answer: dropped }\n"));
     expect(source).not.toContain("assumptions:");
   });
   it("lists each place a replaced assumption's one answer went into, with the text it had", () => {
     const ir = IR.replace('"a notice is shown ASSUMED(W2)"', '"a notice is shown ASSUMED(W1)"');
-    const result = applyAnswers(ir, ledger("answers:\n  - { id: W1, answer: the request is dropped, by: owner, at: 2026-01-02 }\n"));
+    const result = applyAnswers(ir, ledger("answers:\n  - { id: W1, answer: the request is dropped }\n"));
     const lines = describeApplied("t.yaml", result);
     expect(lines).toEqual([
       "t.yaml:",

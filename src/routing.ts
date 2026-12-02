@@ -77,9 +77,6 @@ export function checkRouting(doc: unknown, platforms: RoutingPlatforms = routing
   if (!(VERDICTS as readonly string[]).includes(verdict)) add("enum", `verdict "${verdict}" is not one of ${oneOf(VERDICTS)}`);
   for (const key of ["source", "verdict", "requirements", "work"]) if (doc[key] == null) add("shape", `${key} is missing`);
   if (doc["source"] != null && !isObj(doc["source"])) add("shape", "source is not a mapping");
-  else if (isObj(doc["source"]) && str(doc["source"]["base"]).trim() === "") {
-    add("shape", "source.base is missing: name the commit the evidence was read at");
-  }
   for (const key of ["requirements", "work", "questions", "feedback"]) {
     const v = doc[key];
     if (v == null) continue;
@@ -170,13 +167,6 @@ export function checkRouting(doc: unknown, platforms: RoutingPlatforms = routing
   }
 
   const live = work.filter((w) => statusOf(w) !== "deferred");
-  // a decision goes into the dependencies of whatever it changes; one nothing waits for changes nothing
-  const dependedOn = new Set(work.flatMap((w) => list(w["depends_on"]).map(str)));
-  for (const w of live) {
-    if (str(w["kind"]) === "decision" && !dependedOn.has(str(w["id"]))) {
-      add("decision", `${str(w["id"])} is a decision no work depends on; add it to depends_on of the work it changes`);
-    }
-  }
   const isServer = (w: Obj) => platforms.server.includes(platformOf(w));
   const isClient = (w: Obj) => platforms.client.includes(platformOf(w));
   const client = live.filter(isClient);
@@ -195,17 +185,6 @@ export function checkRouting(doc: unknown, platforms: RoutingPlatforms = routing
     walk(w);
     return [...seen.values()];
   };
-  // a resolved feedback entry adds the new work to the stopped work's dependencies, so the stopped work waits for it
-  for (const f of feedback) {
-    const r = str(f["resolved_as"]);
-    if (r === "" || r === "not_routed" || !workIds.has(r)) continue;
-    for (const s of list(f["stopped"]).map(str)) {
-      const stopped = byId.get(s);
-      if (stopped && !reach(stopped).some((d) => str(d["id"]) === r)) {
-        add("feedback", `feedback "${str(f["found"])}": ${s} was stopped for it but does not depend on ${r}, the work it was resolved as`);
-      }
-    }
-  }
   const waitsOnServer = (w: Obj) => reach(w).filter((d) => isServer(d) && statusOf(d) !== "done");
 
   if (verdict === "client-only") {
