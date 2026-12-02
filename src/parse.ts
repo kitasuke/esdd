@@ -402,8 +402,19 @@ function flattenSteps(sc: ScenarioDef, at: string, err: (m: string) => void): bo
   const then: string[] = [];
   let read = true;
   steps.forEach((step: unknown, j) => {
-    const s = step as { when?: unknown; then?: unknown } | null;
-    if (typeof s?.when !== "string" || s.when.trim() === "") {
+    if (step === null || typeof step !== "object" || Array.isArray(step)) {
+      err(`${at} (${sc.id}): steps[${j}] must be a { when, then } mapping`);
+      read = false;
+      return;
+    }
+    // a misspelled then (thne) would drop the step's results from the checklist without a word
+    const unknown = Object.keys(step).filter((k) => k !== "when" && k !== "then");
+    if (unknown.length > 0) {
+      err(`${at} (${sc.id}): steps[${j}] has unknown keys: ${unknown.join(", ")} (a step has when and then only)`);
+      read = false;
+    }
+    const s = step as { when?: unknown; then?: unknown };
+    if (typeof s.when !== "string" || s.when.trim() === "") {
       err(`${at} (${sc.id}): steps[${j}].when must be a string`);
       read = false;
       return;
