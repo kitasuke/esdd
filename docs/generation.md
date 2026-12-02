@@ -18,7 +18,7 @@ The routing is part of the method, not a per-project choice:
 | **Integration** | **all** `scenarios` | full scenario set | **fake server** (deterministic) | the main body of coverage and the acceptance-first layer below. Givens are registered on the fake; side effects are verified by asserting the recorded API calls (and their absence, as a negative oracle) |
 | **E2E** | only scenarios marked `critical: true` | the few must-not-break paths | real environment | **drift detector**: it runs against the real system, so a Red means the spec and reality diverged — a human adjudicates which side is right |
 
-Two consequences worth stating explicitly:
+Three consequences worth stating explicitly:
 
 - **Coverage lives in Integration, not E2E.** E2E stays small (critical paths only)
   because its job is detection against reality, not breadth. Breadth belongs to the
@@ -179,8 +179,9 @@ question list.
   differs from the approved IR shows in review that the file is stale. The path must exist
   after the change merges: never point at a draft IR in an uncommitted working directory. When
   no IR is committed, a test points at the committed scenario file it follows, and the scenario
-  file says that no IR is committed and that it is the source. Check it mechanically — resolve
-  every header path against the commit and fail on draft paths or files that are not there.
+  file says that no IR is committed and that it is the source. Check it mechanically in the run's
+  own checks (the checker does not read test files) — resolve every header path against the
+  commit and fail on draft paths or files that are not there.
   Examples in the docs count: in one repository the only example of a code header pointed at
   the draft directory, and a dozen committed files did the same
 - **Test bodies use IR vocabulary only**: they call the
@@ -248,7 +249,8 @@ the slots are one possible shape, not something the checker enforces.
   comment, test title or count keeps its old meaning
 - **Every value sent has a server entry**: each variable or input field the diff sends needs an
   entry in the IR's `server` list ([usecase-ir.md](usecase-ir.md#server--the-checks-behind-what-a-change-sends));
-  the tooling reads the sends from the diff and fails the run on one with no entry
+  the run's own checks read the sends from the diff and fail on one with no entry (the checker
+  does not read the diff)
 - **A branch for a shape the real backend never sends still guards it.** When an effect fills
   in a value that depends on another value the screen added (a filter that needs a selected
   scope), it returns early while that value is missing, and that early return is a branch the

@@ -31,7 +31,8 @@ Collect these before planning. Ask for any that are missing:
 
 2. **Write the plan with only the open decisions**
    ([What a plan holds](../../docs/test-plan.md#what-a-plan-holds-and-what-it-must-not)):
-   - `plan` and `ir_version`: the IR's usecase and its `source.version`
+   - `plan` and `ir_version`: the IR's usecase, and its `source.version` followed by each `source.sources`
+     version, joined with ` + ` ([test-plan.md](../../docs/test-plan.md))
    - `routing`: the routing file's path, relative to the plan, when there is one
    - `omitted_layers`: the layers the testing guideline leaves out, each with its reason
    - a case only where it adds a decision: priority, the E2E environment, a mobile app's integration
