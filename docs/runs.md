@@ -302,18 +302,21 @@ Every trial finds a miss, and the easy fix is a sentence in a rule. Sentences ad
 time pile up: each one fits the last miss, the next trial misses something else, and a longer rule
 gets less attention per line. Fix a miss with the first of these that works:
 
-1. **A check.** When a program can tell from the method's files (the IR, the PRD frame, a design
-   doc's Markdown, a ledger, test sources) whether the rule was followed, add the check and its
-   test, and name the check where the rule is stated
+1. **A check**, only when the rule guards something that must not slip through (an approved IR
+   changed after approval, tests edited by whoever writes the code) or the same miss came back
+   after a rule was written, and a program can tell from the method's files (the IR, the PRD
+   frame, a design doc's Markdown, a ledger, test sources) whether the rule was followed. Add the
+   check and its test, give it a row with its reason in the [check register](checks.md) (the tests
+   fail without one), and name the check where the rule is stated. Every check costs code, tests
+   and a row in a table, and nothing removes it later, so a miss seen once is not enough
 2. **A required table, and a check that it is there.** When the rule needs judgment, ask for its
    evidence in a fixed shape instead (one row per external call with the date it was tried and the
    response seen, one row per implementation a value must match). A check cannot judge the rows,
    but it can refuse a document without them, which is what stops the step being skipped
-3. **One line on a checklist.** Keep the rule to a line; the trial that found it goes to the trials
-   record, not into the rule's text. A rule's text that carries a trial's own answer also makes
-   that trial useless in a regression set
+3. **One line on a checklist**, for everything else. Keep the rule to a line; the trial that found
+   it goes to the trials record, not into the rule's text. A rule's text that carries a trial's own
+   answer also makes that trial useless in a regression set
 
-Then rerun the regression sets and keep a rule only while it moves a count. A commit that adds rule
-text without changing any check says which it is: `Check: <check>` when an existing check already
-enforces it, or `No-check: <why>`. This repository's Claude Code hook (`.claude/hooks`) blocks a
-commit that adds such text with neither.
+Then rerun the regression sets and keep a rule only while it moves a count. Retire a check the same
+way: one that has not failed in a quarter's runs and guards nothing that must not slip through
+goes, and its rule stays as a line.

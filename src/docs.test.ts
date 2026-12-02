@@ -45,6 +45,42 @@ describe("docs: check tables match the checks the code reports", () => {
   });
 });
 
+describe("docs: every check has a reason in the register", () => {
+  const REASONS = ["method", "input", "must-not-slip", "recurred", "unproven"];
+  /**
+   * The check ids the code reports: `check: "<id>"` literals, ids passed first to the err / warn helpers,
+   * the plan checks, and routing's add("<id>"), which reports routing-<id>
+   */
+  function reportedChecks(): Set<string> {
+    const ids = new Set<string>(PLAN_CHECKS);
+    for (const file of readdirSync(join(root, "src"))) {
+      if (!file.endsWith(".ts") || file.endsWith(".test.ts")) continue;
+      const text = read(`src/${file}`);
+      for (const m of text.matchAll(/check:\s*"([a-z][a-z0-9-]*)"/g)) ids.add(m[1]!);
+      for (const m of text.matchAll(/\b(?:err|warn)\(\s*"([a-z][a-z0-9]*-[a-z0-9-]+)",/g)) ids.add(m[1]!);
+      if (file === "routing.ts") for (const m of text.matchAll(/\badd\(\s*"([a-z-]+)"/g)) ids.add(`routing-${m[1]!}`);
+    }
+    return ids;
+  }
+  const rows = () => {
+    const section = read("docs/checks.md").split(/^## Register\s*$/m)[1] ?? "";
+    return [...section.matchAll(/^\| ([a-z][a-z0-9-]*) \| ([a-z-]+) \| ([^|]*)\| ([^|]*)\|$/gm)]
+      .filter((m) => m[1] !== "check")
+      .map((m) => ({ check: m[1]!, reason: m[2]!, source: m[4]!.trim() }));
+  };
+
+  it("lists exactly the checks the code reports", () => {
+    expect(new Set(rows().map((r) => r.check))).toEqual(reportedChecks());
+  });
+
+  it("gives each check a known reason, and a source for a recurred one", () => {
+    for (const r of rows()) {
+      expect(REASONS, r.check).toContain(r.reason);
+      if (r.reason === "recurred") expect(r.source, r.check).not.toBe("");
+    }
+  });
+});
+
 describe("docs: the YAML examples in test-plan.md parse", () => {
   const blocks = codeBlocks("docs/test-plan.md", "yaml");
 
