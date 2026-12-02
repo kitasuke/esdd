@@ -66,7 +66,8 @@ the PRD's loop. Link the finished doc from the PRD (prd-author's step 5).
 5. Add rows for what changes outside the feature: values managed by hand or by an admin,
    migrations of existing items, cascading deletes. A switch that tightens access also covers the
    sessions and credentials issued before it, which way it falls when its value cannot be read, and
-   the tests and scripts on the old path
+   the tests and scripts on the old path, with every caller that sends the credential found by
+   searching the clients for where they read it
 6. Keep open points in one list, each with a proposal and who decides. Ids are unique across the
    design docs of one PRD (continue the PRD's question ids for the owner's points, and the other docs'
    ids for the implementation team's)
