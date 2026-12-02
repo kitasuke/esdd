@@ -5,7 +5,7 @@ import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 import { parse, stringify } from "yaml";
 import { parseIR } from "./parse.ts";
-import { type PlanContext, parsePlan, plannedNodes, renderChecklist, resolveCases, routingWorkOf, runPlanChecks, tracePlan, unknownCaseNodes } from "./plan.ts";
+import { irVersion, type PlanContext, parsePlan, plannedNodes, renderChecklist, resolveCases, routingWorkOf, runPlanChecks, tracePlan, unknownCaseNodes } from "./plan.ts";
 import { checkTagCoverage, type Layer, parseJUnit, parseManualRuns, parseOutcomeMarkers, runTrace, type TestCaseResult } from "./trace.ts";
 import type { Finding, Model } from "./types.ts";
 
@@ -258,15 +258,14 @@ describe("plan: impact", () => {
     expect(messages(fs, "plan-coverage")).toEqual(["IMP-001 (impact) has no case"]);
   });
 
-  it("takes the surface from the routing file when the plan names one", () => {
+  it("accepts an inline entry next to a routing file, for a surface with no work item", () => {
     const fs = check(
       examplePlan((d) => {
-        d.impact[0] = { id: "IMP-001", surface: "order history", basis: "spec", evidence: "SC-002", check: "listed" };
+        d.impact.push({ id: "IMP-002", surface: "returns list", basis: "code", evidence: "web/returns/List.tsx:12", check: "a canceled order is not listed" });
+        d.cases.push({ node: "IMP-002", layer: "integration", priority: "low" });
       }),
     );
-    expect(messages(fs, "plan-impact")).toEqual([
-      "IMP-001: the plan has a routing file, so take the surface from its work items (work: <id>)",
-    ]);
+    expect(fs).toEqual([]);
   });
 
   it("rejects repeating what the routing work item records", () => {
@@ -351,6 +350,17 @@ describe("plan: checklist", () => {
 });
 
 describe("plan: tied to the IR version", () => {
+  it("ties the plan to every source's version, so a revised design doc makes it stale", () => {
+    const ir = parse(read("order-cancel.usecase.yaml"));
+    ir.source.sources = [{ spec: "https://example.com/design", version: "d1", label: "design doc" }];
+    const m = model(stringify(ir));
+    expect(irVersion(m)).toBe("v1 + d1");
+    expect(messages(check(read("order-cancel.plan.yaml"), m), "plan-stale")).toEqual([
+      "the plan was decided against IR version v1, but the IR is v1 + d1: review each case against the IR diff, then set ir_version",
+    ]);
+    expect(check(examplePlan((d) => (d.ir_version = "v1 + d1")), m)).toEqual([]);
+  });
+
   it("fails when the IR changed since the plan was decided", () => {
     const ir = parse(read("order-cancel.usecase.yaml"));
     ir.source.version = "v2";
