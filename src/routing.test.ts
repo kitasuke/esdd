@@ -129,6 +129,22 @@ describe("checkRouting", () => {
     expect(messages(doc)).toEqual([]);
   });
 
+  it("keeps the part of a requirement that exists today out of client work that waits for the server", () => {
+    const doc = base();
+    doc.requirements[0]!.needs.push({ kind: "field", target: "Item.registeredAt", status: "exists" });
+    expect(messages(doc)).toEqual([
+      "routing-split: R1 is only in client work that waits for the server (W3), though some of its needs exist; put the part that exists in client work that does not wait, or write whole: <reason> on R1",
+    ]);
+    expect(messages({ ...doc, requirements: [{ ...doc.requirements[0]!, whole: "nothing to show before the sort exists" }] })).toEqual([]);
+    doc.work.push({ id: "W5", platform: "web", kind: "implementation", from: ["R1"], depends_on: [], status: "todo" });
+    doc.work[3]!.depends_on.push("W5");
+    expect(messages(doc)).toEqual([]);
+  });
+
+  it("reads full-width parentheses in a status like ASCII ones", () => {
+    expect(parseWorkStatus("done\uFF08abc123\uFF09")).toEqual({ state: "done", note: "abc123" });
+  });
+
   it("requires verification work that waits for every server and client item", () => {
     const missing = base();
     missing.work.pop();

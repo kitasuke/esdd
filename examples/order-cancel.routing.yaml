@@ -8,6 +8,7 @@ requirements:
     needs:
       - { kind: mutation, target: "Mutation.cancelOrder", status: missing, evidence: "no cancelOrder in the schema (pattern: cancelOrder)" }
       - { kind: field, target: "Order.status", status: exists, evidence: "schema/order.graphql:12" }
+    whole: the status shown today has nothing to add until an order can be cancelled
   - id: R2
     text: The order list shows the cancelled state
     needs:

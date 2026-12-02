@@ -108,6 +108,7 @@ requirements:
     text: sortable by registration date
     needs:
       - { kind: sort, target: "Query.items(orderBy)", status: missing, evidence: "no orderBy argument (schema/items.graphql:<line>)" }
+    whole: <reason> # only when some needs exist and none of it can ship before the rest (routing-split)
 work:
   - id: W1
     platform: backend
@@ -209,6 +210,7 @@ node src/cli.ts --routing <routing.yaml> [<routing.yaml> ...] [--config <config.
 | routing-status | `done`, `in-progress` or `deferred` without its note in parentheses |
 | routing-recommended | `recommended` is not one of the question's options, or a question has neither options nor a proposal |
 | routing-verdict | `client-only` while client work waits (through any chain) on server work that is not done; `server-first` while none does; `no-client` with client work; `blocked` without questions. Deferred work is not counted |
+| routing-split | a requirement with some needs that exist and some that do not is only in client work that waits for unfinished server work, and has no `whole: <reason>` |
 | routing-verification | server and client both have work, and no verification item depends (through any chain) on all of it |
 
 The checks are structural. Whether the evidence is right is for the reviewer of the file; what

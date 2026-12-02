@@ -34,9 +34,9 @@ const objs = (v: unknown): Obj[] => list(v).filter(isObj);
 const str = (v: unknown): string => (typeof v === "string" ? v : v == null ? "" : String(v));
 const oneOf = (values: readonly string[]) => values.join(" | ");
 
-/** `done (abc123)` → { state: "done", note: "abc123" } */
+/** `done (abc123)` → { state: "done", note: "abc123" }; full-width parentheses are read the same */
 export function parseWorkStatus(raw: unknown): { state: string; note: string } | undefined {
-  const m = /^\s*([a-z-]+)\s*(?:\(\s*(.*?)\s*\))?\s*$/s.exec(str(raw));
+  const m = /^\s*([a-z-]+)\s*(?:[(\uFF08]\s*(.*?)\s*[)\uFF09])?\s*$/s.exec(str(raw));
   return m ? { state: m[1]!, note: m[2] ?? "" } : undefined;
 }
 
@@ -202,6 +202,21 @@ export function checkRouting(doc: unknown, platforms: RoutingPlatforms = routing
   }
   if (verdict === "blocked" && questions.length === 0) {
     add("verdict", "verdict is blocked, but there are no questions; write what cannot be decided, each with a proposal");
+  }
+
+  // a requirement that is partly buildable today keeps that part out of the client work that waits for the server
+  for (const r of requirements) {
+    if (str(r["whole"]).trim() !== "") continue;
+    const states = objs(r["needs"]).map((n) => str(n["status"]));
+    if (!states.includes("exists") || states.every((s) => s === "exists")) continue;
+    const id = str(r["id"]);
+    const covering = client.filter((w) => list(w["from"]).map(str).includes(id));
+    if (covering.length > 0 && covering.every((w) => waitsOnServer(w).length > 0)) {
+      add(
+        "split",
+        `${id} is only in client work that waits for the server (${covering.map((w) => str(w["id"])).join(", ")}), though some of its needs exist; put the part that exists in client work that does not wait, or write whole: <reason> on ${id}`,
+      );
+    }
   }
 
   if (server.length > 0 && client.length > 0) {
