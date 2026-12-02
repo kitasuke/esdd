@@ -49,12 +49,7 @@ export interface ApplyResult {
 
 const escape = (s: string) => s.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
 
-const recorded = (v: unknown) => (typeof v === "string" && v.trim().length > 0) || v instanceof Date;
-
-/**
- * The ledger file: `answers:` list; each entry needs an id, either an answer or accepted: true, and who
- * answered and when (by, at). `decisions:` entries need an id and the source where they were decided
- */
+/** The ledger file: `answers:` list; each entry needs an id and either an answer or accepted: true */
 export function parseLedger(source: string): { ledger?: Ledger; errors: string[] } {
   const errors: string[] = [];
   let data: unknown;
@@ -78,22 +73,7 @@ export function parseLedger(source: string): { ledger?: Ledger; errors: string[]
     const hasAnswer = typeof a.answer === "string" && a.answer.trim().length > 0;
     if (!hasAnswer && a.accepted !== true) errors.push(`${at} (${a.id}): give an answer, or accepted: true for an assumption that stands`);
     if (hasAnswer && a.accepted === true) errors.push(`${at} (${a.id}): either an answer or accepted: true, not both`);
-    // the ledger is the source of truth for who decided what, so each answer says who gave it and when
-    if (!recorded(a.by) || !recorded(a.at)) errors.push(`${at} (${a.id}): by and at are required (who answered, and when)`);
     answers.push({ id: a.id, answer: hasAnswer ? a.answer!.trim() : undefined, accepted: a.accepted === true, by: a.by, at: a.at });
-  });
-  // a decision that answers no question needs a source; without one it goes back on the question list
-  const decisions = (data as { decisions?: unknown }).decisions;
-  if (decisions !== undefined && !Array.isArray(decisions)) errors.push("ledger: decisions must be a list");
-  (Array.isArray(decisions) ? decisions : []).forEach((d: { id?: unknown; source?: unknown } | null | undefined, i) => {
-    const at = `decisions[${i}]`;
-    if (!d || typeof d.id !== "string" || d.id.length === 0) {
-      errors.push(`${at}: id is required (e.g. D-1)`);
-      return;
-    }
-    if (seen.has(d.id)) errors.push(`${at}: ${d.id} is already used in this ledger`);
-    seen.add(d.id);
-    if (!recorded(d.source)) errors.push(`${at} (${d.id}): source is required (where it was decided); a decision without one goes back on the question list`);
   });
   return errors.length > 0 ? { errors } : { ledger: { answers }, errors };
 }

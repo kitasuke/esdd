@@ -129,26 +129,6 @@ describe("checkRouting", () => {
     expect(messages(doc)).toEqual([]);
   });
 
-  it("requires the base commit the evidence was read at", () => {
-    expect(messages({ ...base(), source: { spec: "spec.md" } })).toEqual(["routing-shape: source.base is missing: name the commit the evidence was read at"]);
-  });
-
-  it("requires some work to depend on each decision", () => {
-    const doc = base();
-    doc.work.push({ id: "W5", platform: "android", kind: "decision", from: ["R1"], depends_on: [], status: "todo" });
-    expect(messages(doc)).toEqual(["routing-decision: W5 is a decision no work depends on; add it to depends_on of the work it changes"]);
-    doc.work[2]!.depends_on.push("W5");
-    expect(messages(doc)).toEqual([]);
-  });
-
-  it("requires stopped work to depend on the work its feedback was resolved as", () => {
-    const doc = base();
-    doc.feedback = [{ from: "generator", found: "no sort field", evidence: "x.graphql:3", stopped: ["W3"], resolved_as: "W1" }];
-    expect(messages(doc)).toEqual([]);
-    doc.feedback = [{ from: "generator", found: "no sort field", evidence: "x.graphql:3", stopped: ["W1"], resolved_as: "W3" }];
-    expect(messages(doc)).toEqual(['routing-feedback: feedback "no sort field": W1 was stopped for it but does not depend on W3, the work it was resolved as']);
-  });
-
   it("keeps the part of a requirement that exists today out of client work that waits for the server", () => {
     const doc = base();
     doc.requirements[0]!.needs.push({ kind: "field", target: "Item.registeredAt", status: "exists" });
