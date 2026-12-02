@@ -104,8 +104,8 @@ have been checked and another not). So every outcome item is its own node, confi
 
 **Every** generated test carries `<usecase>__<node>` in its name (title / method name /
 subtest name), with a double underscore. A test that confirms several nodes may carry
-several tags. This holds when the IR the tag names is committed with the change; a test that
-names nodes of an IR the change does not commit keeps a plain name and its tags go in a tag map
+several tags. This holds when the IR the tag names is committed by the time the change merges (merged
+before it, or in it); a test that names nodes of an IR the repository will not have keeps a plain name and its tags go in a tag map
 ([below](#tags-for-an-ir-that-is-not-committed--a-tag-map---tag-map)).
 
 | Tool | Example |
@@ -168,7 +168,8 @@ blind evaluations of such changes, every evaluator listed the tags in test names
 fix, and a usecase prefix was read as a wrong product name. The same rule applies to file headers
 ([generation.md](generation.md#test-files)): never point at an uncommitted draft.
 
-So tags go in the test name only when the IR they name is committed with the change. Otherwise the
+So tags go in the test name only when the IR they name is committed by the time the change
+merges — merged before it ([approval.md](approval.md#review-and-merge)) or in it. Otherwise the
 tests keep plain, human-readable names, and the run writes the tags in a tag map beside the draft
 IR: one row per node, three tab-separated columns.
 
