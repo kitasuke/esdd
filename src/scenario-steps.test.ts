@@ -67,6 +67,27 @@ describe("scenario steps", () => {
     expect(errors(IR("    steps:\n      - open the memo"))).toEqual([expect.stringContaining("steps[0] must be a { when, then } mapping")]);
   });
 
+  it("rejects steps in a use case with a state machine, whose checklist renders the path instead", () => {
+    const source = `
+usecase: UC-TEST-002
+name: Test
+source: { spec: "https://example.com" }
+initial: OPEN
+states: [{ id: OPEN }, { id: DONE, terminal: true }]
+events: [{ id: finish, label: finish, actor: user }]
+transitions:
+  - { from: OPEN, on: finish, to: DONE, outcome: [done is shown] }
+scenarios:
+  - id: SC-001
+    name: finish
+    path: [finish]
+    steps:
+      - when: finish
+        then: [done is shown]
+`;
+    expect(errors(source)).toEqual([expect.stringContaining("steps are for form mode")]);
+  });
+
   it("requires at least one then across the steps in form mode, as with then", () => {
     expect(errors(IR("    steps:\n      - when: open the memo"))).toEqual([
       expect.stringContaining("given / when / then are all required"),

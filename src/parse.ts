@@ -201,6 +201,10 @@ export function parseIR(source: string): ParseResult {
       }
       if (!sc?.name) err(`${at}: name is required`);
       // a malformed steps list is reported once, not again as missing when / then
+      if (hasStateMachine && sc?.steps !== undefined) {
+        // the checklist renders a path from the transitions it walks, so steps here would never be shown
+        err(`${at} (${sc?.id}): steps are for form mode; a scenario with a state machine takes its results from the transitions on its path`);
+      }
       const stepsRead = sc?.steps === undefined || flattenSteps(sc, at, err);
       if (hasStateMachine) {
         if (!sc?.path || sc.path.length === 0) {

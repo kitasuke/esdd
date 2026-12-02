@@ -369,7 +369,8 @@ rules:
   after different actions writes `steps` (each a `when` and its `then`) instead of `when` /
   `then`. The checker reads it as `when` and `then` in order, so tests and step definitions see
   the same text, and the checklist renders each result under its step. Writing both is an error, and so is a
-  step key other than `when` and `then` (a misspelled `then` would drop its results)
+  step key other than `when` and `then` (a misspelled `then` would drop its results). `steps`
+  is form mode only: in states mode the checklist renders the path
 - A plain YAML scalar that contains `: ` (a colon followed by a space) is read as a key, and the
   parse fails or silently changes shape. Prose in another language can carry such a colon in the
   middle of a sentence; quote the whole string, or use a different punctuation mark
