@@ -174,7 +174,14 @@ auto-merge documentation changes. Make sure a person merges them — for example
 excluding the approved-IR directory from auto-merge — and that whoever merges checks
 the diff against the approval record.
 
-Prefer committing the approved IR in the same change as the tests generated from it, so
-reviewers check together that the approval record matches the IR and that the tests
-follow the IR faithfully. An IR-only change (no tests to promote yet) is merged by a
-person who checks the diff against the approval record.
+Merge the approved IR on its own, before implementation starts. The approved IR is the
+acceptance criteria: implementation work points at it by usecase id, and tracing test
+results back to it ([trace.md](trace.md)) needs a committed IR to read. An IR that first
+lands together with its tests arrives after the implementation it was meant to guide.
+Whoever merges the IR-only change checks the diff against the approval record. The test
+change that follows cites the merged IR instead of carrying it, so its reviewers check
+that the tests follow the IR faithfully.
+
+Committing the IR in the same change as its tests is fine only when nothing is
+implemented against it before the tests land — for example, tests generated for a
+feature that already exists.
