@@ -62,6 +62,11 @@ export interface RaceDecl {
   outcome: OutcomeItem[];
 }
 
+export interface ScenarioStep {
+  when: string;
+  then?: string[];
+}
+
 export interface ScenarioDef {
   id: string;
   name: string;
@@ -70,6 +75,11 @@ export interface ScenarioDef {
   given?: string[];
   when?: string[];
   then?: string[];
+  /**
+   * The when / then as steps, each action with the results that follow it. Written instead of when / then;
+   * parseIR fills when and then from it, so every other reader sees the flat lists
+   */
+  steps?: ScenarioStep[];
   /** Coverage claims for input-axis cells ("<inputId>×<condition>"). Verified by checkInputs */
   covers?: string | string[];
 }

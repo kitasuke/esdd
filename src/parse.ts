@@ -20,6 +20,7 @@ import {
   type Model,
   type RaceDecl,
   type RaceDef,
+  type ScenarioDef,
   RULE_KINDS,
   type UseCaseIR,
 } from "./types.ts";
@@ -199,11 +200,13 @@ export function parseIR(source: string): ParseResult {
         seen.add(sc.id);
       }
       if (!sc?.name) err(`${at}: name is required`);
+      // a malformed steps list is reported once, not again as missing when / then
+      const stepsRead = sc?.steps === undefined || flattenSteps(sc, at, err);
       if (hasStateMachine) {
         if (!sc?.path || sc.path.length === 0) {
           err(`${at} (${sc?.id}): scenarios of a use case with a state machine require a path`);
         }
-      } else {
+      } else if (stepsRead) {
         if (!sc?.given?.length || !sc?.when?.length || !sc?.then?.length) {
           err(`${at} (${sc?.id}): given / when / then are all required`);
         }
@@ -384,6 +387,41 @@ export function parseIR(source: string): ParseResult {
   };
 }
 
+/** steps → when and then in order, so every reader of the flat lists sees the same text */
+function flattenSteps(sc: ScenarioDef, at: string, err: (m: string) => void): boolean {
+  const steps: unknown = sc.steps;
+  if (sc.when !== undefined || sc.then !== undefined) {
+    err(`${at} (${sc.id}): write either steps or when / then, not both`);
+    return false;
+  }
+  if (!Array.isArray(steps) || steps.length === 0) {
+    err(`${at} (${sc.id}): steps must be a non-empty list of { when, then }`);
+    return false;
+  }
+  const when: string[] = [];
+  const then: string[] = [];
+  let read = true;
+  steps.forEach((step: unknown, j) => {
+    const s = step as { when?: unknown; then?: unknown } | null;
+    if (typeof s?.when !== "string" || s.when.trim() === "") {
+      err(`${at} (${sc.id}): steps[${j}].when must be a string`);
+      read = false;
+      return;
+    }
+    when.push(s.when);
+    if (s.then === undefined) return;
+    if (!Array.isArray(s.then) || s.then.some((t) => typeof t !== "string")) {
+      err(`${at} (${sc.id}): steps[${j}].then must be a list of strings`);
+      read = false;
+      return;
+    }
+    then.push(...(s.then as string[]));
+  });
+  sc.when = when;
+  sc.then = then;
+  return read;
+}
+
 // In a flow sequence [a, b] an ASCII comma separates items, so a comma inside the text splits it.
 // e.g. then: [the total shows "$9,000"] becomes two items, `the total shows "$9` and `000"`,
 // and a formatter rewrites it as [..., 000"...], which reads like "$9, 000" and slips past review.
@@ -509,7 +547,7 @@ function flowSplitFindings(doc: Document): string[] {
   };
   seqItems("scenarios").forEach((sc, i) => {
     if (!isMap(sc)) return;
-    for (const key of ["given", "when", "then"]) {
+    for (const key of ["given", "when", "then", "steps"]) {
       checkFlowSeq(
         sc.get(key, true),
         `scenarios[${i}]${label(sc)}.${key}`,

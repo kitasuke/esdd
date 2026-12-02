@@ -444,6 +444,13 @@ function scenarioSteps(model: Model, scenarioId: string): string[] {
   const sc = model.ir.scenarios.find((s) => s.id === scenarioId)!;
   const lines = (sc.given ?? []).map((g) => `Given: ${g}`);
   if (!model.hasStateMachine || !sc.path || !model.initial) {
+    if (sc.steps) {
+      sc.steps.forEach((s, i) => {
+        const expected = s.then ?? [];
+        lines.push(`${i + 1}. ${s.when}${expected.length > 0 ? ` — ${expected.join("; ")}` : ""}`);
+      });
+      return lines;
+    }
     lines.push(...(sc.when ?? []).map((w) => `When: ${w}`), ...(sc.then ?? []).map((t) => `Then: ${t}`));
     return lines;
   }
