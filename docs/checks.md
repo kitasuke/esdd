@@ -101,5 +101,3 @@ every one of them has found something.
 | routing-verdict | must-not-slip | the verdict agrees with what client work waits for |  |
 | routing-split | recurred | the part of a requirement that exists today does not wait for the server | runs put whole requirements behind server work (#118) |
 | routing-verification | must-not-slip | an end-to-end run waits for every server and client item |  |
-| routing-decision | unproven | a decision item is depended on | removed in #117 |
-| routing-feedback | unproven | stopped work depends on the work its feedback was resolved as | removed in #117 |
