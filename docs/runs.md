@@ -306,7 +306,8 @@ gets less attention per line. Fix a miss with the first of these that works:
    changed after approval, tests edited by whoever writes the code) or the same miss came back
    after a rule was written, and a program can tell from the method's files (the IR, the PRD
    frame, a design doc's Markdown, a ledger, test sources) whether the rule was followed. Add the
-   check and its test, and name the check where the rule is stated. Every check costs code, tests
+   check and its test, give it a row with its reason in the [check register](checks.md) (the tests
+   fail without one), and name the check where the rule is stated. Every check costs code, tests
    and a row in a table, and nothing removes it later, so a miss seen once is not enough
 2. **A required table, and a check that it is there.** When the rule needs judgment, ask for its
    evidence in a fixed shape instead (one row per external call with the date it was tried and the

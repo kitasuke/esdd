@@ -207,6 +207,7 @@ confidence. See [docs/generation.md](docs/generation.md#what-a-project-provides)
 - [docs/runs.md](docs/runs.md) — operating generation runs: which steps wait for which, what runs
   locally and what in CI, and measuring the generator (marking generated changes, blind trials,
   a regression set)
+- [docs/checks.md](docs/checks.md) — the check register: every check the checker reports, and the reason it exists
 - [docs/approval.md](docs/approval.md) — approved IRs: the approval record, `--approved`, what the
   approver reads (`--digest` and the diff from the last approval), binding the approval to one exact IR,
   sending an approval back, partial approval, and order-preserving updates
