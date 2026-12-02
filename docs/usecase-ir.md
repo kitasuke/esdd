@@ -339,6 +339,15 @@ scenarios:
     given: ["the settings screen is open"]
     when: ['enter "a@example.com" as the email address', "save"]
     then: ['"Your email address has been updated" is shown']  # observable results only, as literals
+  # form mode with steps: each action with the results that follow it
+  - id: SC-003
+    name: changing the email address twice
+    given: ["the settings screen is open"]
+    steps:
+      - when: 'enter "a@example.com" as the email address and save'
+        then: ['"Your email address has been updated" is shown']
+      - when: 'enter "b@example.com" as the email address and save'
+        then: ['the email address field shows "b@example.com"']
 rules:
   - id: RULE-001
     name: cancellation fee
@@ -356,6 +365,10 @@ rules:
   condition), constraints as error scenarios plus boundary cases, and settings options
   as rules. Restate internal behavior such as asynchrony or idempotency as something
   observable in a rule, and put postconditions in each scenario's `then`
+- **`steps` keeps each result next to the action it follows.** A scenario whose results come
+  after different actions writes `steps` (each a `when` and its `then`) instead of `when` /
+  `then`. The checker reads it as `when` and `then` in order, so tests and step definitions see
+  the same text, and the checklist renders each result under its step. Writing both is an error
 - A plain YAML scalar that contains `: ` (a colon followed by a space) is read as a key, and the
   parse fails or silently changes shape. Prose in another language can carry such a colon in the
   middle of a sentence; quote the whole string, or use a different punctuation mark

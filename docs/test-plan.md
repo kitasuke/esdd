@@ -187,7 +187,7 @@ file and render again. It leads with what a person does:
 
 1. **Manual**: each manual case with its reason and its steps, rendered from the IR: the scenario's
    givens, then each event on its path with its actor, the state it leads to and the transition's
-   outcomes (a form-mode scenario renders its given / when / then; a race its state, events, winner
+   outcomes (a form-mode scenario renders its given / when / then, or each of its `steps` with the results that follow it; a race its state, events, winner
    and outcome). A manual run checks exactly what the automated layers check
 2. **Impact**: each impact entry with its tag, its surface, its layer and what to check, and the
    routing work item and requirement it was found from, which leads back to the spec
