@@ -322,9 +322,11 @@ which ones are asked rather than assumed, and how far a proposal reaches.
   two more fields are worth carrying from the start, because they are what gets lost when answers
   arrive in chat: `source` (where the decision was made: a message link, a comment, "spoken, by X
   on Y") and `applies_to` (the spec item and the IR places the answer changed, as the run names
-  them). A third, `rating`, is the answerer's verdict on the question (useful, already known, not
-  needed), copied from the report's rating table, so the precision of the questions can be counted
-  across rounds; a question with no answer gets an entry with only its id and `rating`. A decision that answers no question (a revision of the spec that changes behavior, a scope
+  them). A third, `rating`, is set by the re-review from the answer, not asked of the answerer, so the
+  precision of the questions can be counted across rounds: `changed` (the answer moved the spec away
+  from the proposal), `confirmed` (the answer or an acceptance kept the proposal), `not-needed` (the
+  answer says it was already decided or does not matter) or `unanswered`; an unanswered question
+  gets an entry with only its id and `rating`. A decision that answers no question (a revision of the spec that changes behavior, a scope
   change, an agreement at a kickoff) goes in the same file under `decisions:` with its own ids
   (`D-1`, …) and the same fields, so one file lists everything decided about the spec, each with
   where it was decided and what it changed. A decision without a source is not a decision yet;
