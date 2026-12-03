@@ -188,6 +188,7 @@ export function framePending(frame: PrdFrame): FramePending[] {
   const texts: Omit<FramePending, "marker">[] = [
     { at: "summary", section: "summary", text: frame.summary },
     ...frame.problem.map((text, i) => ({ at: `problem[${i}]`, section: "problem", text })),
+    ...frame.users.map((u) => ({ at: `users[${u.id}].description`, section: "users", text: u.description })),
     ...frame.goals.flatMap((g) =>
       (
         [
@@ -197,6 +198,7 @@ export function framePending(frame: PrdFrame): FramePending[] {
         ] as const
       ).map(([field, text, column]) => ({ at: `goals[${g.id}].${field}`, section: "goals", goal: { id: g.id, statement: g.statement, column }, text })),
     ),
+    ...frame.non_goals.map((text, i) => ({ at: `non_goals[${i}]`, section: "non_goals", text })),
     ...Object.entries(frame.sections ?? {}).map(([k, v]) => ({ at: `sections.${k}`, section: k, text: String(v) })),
   ];
   return texts.flatMap((t) => {
@@ -555,7 +557,16 @@ export interface LinkedUseCase {
 const fill = (pattern: string, values: Record<string, string>) =>
   pattern.replace(/\{(\w+)\}/g, (all, key: string) => values[key] ?? all);
 
-const cell = (v: unknown) => (typeof v === "string" ? v : JSON.stringify(v)).replaceAll("|", "\\|").replaceAll("\n", " ");
+/** A case input as a reader sees it: a flat map reads as "key: value", not as JSON */
+const readable = (v: unknown): string => {
+  if (typeof v === "string") return v;
+  const scalar = (x: unknown) => x === null || ["string", "number", "boolean"].includes(typeof x);
+  if (v !== null && typeof v === "object" && !Array.isArray(v) && Object.values(v).every(scalar)) {
+    return Object.entries(v).map(([k, x]) => `${k}: ${String(x)}`).join(", ");
+  }
+  return JSON.stringify(v);
+};
+const cell = (v: unknown) => readable(v).replaceAll("|", "\\|").replaceAll("\n", " ");
 
 const table = (head: string[], rows: string[][]) => [
   `| ${head.join(" | ")} |`,
