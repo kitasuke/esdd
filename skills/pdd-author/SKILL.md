@@ -36,7 +36,7 @@ the PRD's loop. Link the finished doc from the PRD (prd-author's step 5).
    or enforces. Name the IR items it leaves to others. An item nothing in the design backs is a
    design gap: fill it before review, do not ask the owner. A fill that reuses an existing type or
    API: check whether the client reads it as one item or a list. An item that relies on an existing
-   path: check that the path keeps the value; one that only overwrites a column cannot back history,
+   path: check that the path keeps the value; one that only overwrites a column, or a file at the same path, cannot back history,
    counts or breakdowns, so write every kind that needs them to the same record. A lookup by a value:
    list every place that stores the value and check which can be searched before choosing. A value
    that must equal an existing calculation: read every implementation of it (per tenant too), map
@@ -73,7 +73,12 @@ the PRD's loop. Link the finished doc from the PRD (prd-author's step 5).
    component that already integrates with the service, both the code that calls it and the code
    that receives its webhooks. A design that reads records already in the external system reads a
    few real ones through an available connector before fixing their format, starting with the
-   PRD's examples
+   PRD's examples. Look outside the repository too: search the team's design docs and tickets by
+   the provider's name, and read other teams' designs for the same provider, including ones not
+   built yet (a shared client and token store, a table mapping external ids to internal ones, a
+   local fake). A design that re-fetches external records and upserts them names the unique key
+   and the field that decides a row's kind, and asks the provider whether that field can change
+   for the same external record; if it can, it dedupes by the external id across kinds
 4. Where layers differ (the database allows what the API refuses), say which one the user meets,
    or list it as an open point
 5. Add rows for what changes outside the feature: values managed by hand or by an admin,
@@ -90,7 +95,9 @@ the PRD's loop. Link the finished doc from the PRD (prd-author's step 5).
    deleted or adds a state lists, by searching the code rather than trusting the PRD, every place
    that inserts rows into that table and every reader that gives a missing row a meaning (a set
    built from existing rows, an inner join, a create-if-missing branch, a write that fails on not
-   found). A design that makes an element clickable, or adds one that looks the same, lists the
+   found). A design that adds a state or kind value also searches for the lists that mirror the
+   allowed values (analytics model tests, GraphQL and protobuf enums, fakes, display maps). A
+   design that makes an element clickable, or adds one that looks the same, lists the
    existing tests and test helpers that read state from that element's presence, count, test id or
    role, and fixes them or gives the new element its own marker
 6. Keep open points in one list, each with a proposal and who decides. Ids are unique across the
