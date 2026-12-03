@@ -22,7 +22,9 @@ Collect these before converting. Ask for any that are missing:
 
 ## Steps
 
-1. Record the PRD in `source.spec` / `source.version`, with the input mode
+1. Record the PRD in `source.spec` / `source.version`, with the input mode. When a comment thread
+   points at text that a later version removed, read it as
+   [docs/pdd.md](../../docs/pdd.md#comments-and-open-threads) says
 2. Look for design docs ([Finding the design docs](../../docs/pdd.md#finding-the-design-docs)): the
    frame's `design_docs` first when there is a frame, then the links in the PRD, then the pages that
    link to the PRD. A feature often has several. Count a doc found in several places once.
@@ -32,7 +34,10 @@ Collect these before converting. Ask for any that are missing:
 3. Convert the spec into IRs ([docs/usecase-ir.md](../../docs/usecase-ir.md)). A spec over several
    screens: shared material first, one question list across passes. Before asking near a link to
    another team's spec page, read that page as a reference and ask only what it leaves open
-   ([Running a review round](../../docs/pipeline.md#running-a-review-round))
+   ([Running a review round](../../docs/pipeline.md#running-a-review-round)). For everyone who
+   holds a position, a turn, a permission or a lock (the first in a queue, an assignee, an
+   approver), ask whether the flow stops when that person does not act or is wrong, and who else can
+   release it (an operator, a timeout, the next in line) when the spec does not say
 4. For each design doc, run pdd-review's steps against the same IRs
 5. Check, and get the open questions worded for the owner:
 
@@ -53,7 +58,9 @@ Collect these before converting. Ask for any that are missing:
    and the mapping from findings to questions. For each design doc, add what pdd-review hands back
    (the statements taken, the thread readings, the pages skipped, the concerns table). With several
    design docs, list the IR items that none of them backs or names as left to another part. Check the
-   report's concerns tables with `npm run check -- --concerns <report.md>`
+   report's concerns tables with `npm run check -- --concerns <report.md>`. On a re-review, set each
+   question's `rating` in the ledger from its answer and report the counts; do not ask the
+   answerer to rate
 8. Fold answers in with `npm run check -- <ir.yaml> ... --answers <ledger.yaml>`, then check every
    IR again. A re-review after the spec changed converts it again rather than patching the IRs,
    and sorts the questions into answered, open and new
