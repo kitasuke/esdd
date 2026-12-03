@@ -60,7 +60,10 @@ the PRD's loop. Link the finished doc from the PRD (prd-author's step 5).
 3. A row whose consequence is in no IR is new behavior. Ask the PRD owner, with a proposal. Do not
    decide it in the design doc: the row says `proposed:` with the open point, and "none yet" in the
    IR column. When the design cannot back an IR item, change the design; ask the owner only if
-   backing it is not worth the cost, with the behavior the design can back as the proposal
+   backing it is not worth the cost, with the behavior the design can back as the proposal. When
+   the design copies an existing operation, also read the sibling operations that change the same
+   thing (the same table or screen): an audit log, a permission check or a lock they have goes into
+   a row or an open point even when the copied one lacks it
 4. Where layers differ (the database allows what the API refuses), say which one the user meets,
    or list it as an open point
 5. Add rows for what changes outside the feature: values managed by hand or by an admin,
