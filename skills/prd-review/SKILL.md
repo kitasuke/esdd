@@ -59,8 +59,8 @@ Collect these before converting. Ask for any that are missing:
    (the statements taken, the thread readings, the pages skipped, the concerns table). With several
    design docs, list the IR items that none of them backs or names as left to another part. Check the
    report's concerns tables with `npm run check -- --concerns <report.md>`. On a re-review, set each
-   question's `rating` in the ledger from its answer and report the counts; do not ask the
-   answerer to rate
+   question's `rating` in the ledger from its answer, and end the re-review report with a section
+   that counts each `rating` value; do not ask the answerer to rate
 8. Fold answers in with `npm run check -- <ir.yaml> ... --answers <ledger.yaml>`, then check every
    IR again. A re-review after the spec changed converts it again rather than patching the IRs,
    and sorts the questions into answered, open and new
