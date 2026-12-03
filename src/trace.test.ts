@@ -670,6 +670,23 @@ describe("parseTrace", () => {
     expect(errorChecks(parseTrace("untested: {}").findings)).toEqual(["trace-schema"]);
     expect(errorChecks(parseTrace("trace: UC-A-1\nextra: 1").findings)).toEqual(["trace-schema"]);
   });
+
+  it("errors on untested, owned_by or negative_controls that is not a map", () => {
+    for (const key of ["untested", "owned_by", "negative_controls"]) {
+      expect(parseTrace(`trace: UC-A-1\n${key}: [SC-001]`).findings.map((f) => f.message)).toEqual([
+        `${key} must be a map (node → value)`,
+      ]);
+    }
+  });
+
+  it("requires a reason for each untested node", () => {
+    const { doc } = parseTrace('trace: UC-TEST-001\nuntested:\n  SC-001: ""\n  SC-002: "  "\n');
+    const { findings } = runTrace(model(STATEFUL), [], doc);
+    expect(findings.filter((f) => f.check === "trace-untested").map((f) => f.message)).toEqual([
+      "untested.SC-001: a reason is required",
+      "untested.SC-002: a reason is required",
+    ]);
+  });
 });
 
 describe("checkTagCoverage", () => {
