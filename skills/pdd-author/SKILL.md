@@ -65,6 +65,15 @@ the PRD's loop. Link the finished doc from the PRD (prd-author's step 5).
    thing (the same table or screen): an audit log, a permission check or a lock they have goes into
    a row or an open point even when the copied one lacks it. What the copied operation's response
    shows on screen (a warning, a summary, a refetch) is copied too, or the design says why not
+   A design that adds a section or a table to a screen first reads the project's UI guide for that
+   screen area and follows its placement rules, also when it copies the layout of another design
+   doc. Before an external service's behavior becomes "confirm with the provider", read what the
+   repository already has: a vendored copy of the provider's schema or SDK (its descriptions often
+   say that the same value updates the existing record, or which id format is accepted), and every
+   component that already integrates with the service, both the code that calls it and the code
+   that receives its webhooks. A design that reads records already in the external system reads a
+   few real ones through an available connector before fixing their format, starting with the
+   PRD's examples
 4. Where layers differ (the database allows what the API refuses), say which one the user meets,
    or list it as an open point
 5. Add rows for what changes outside the feature: values managed by hand or by an admin,
