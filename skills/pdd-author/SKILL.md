@@ -63,7 +63,8 @@ the PRD's loop. Link the finished doc from the PRD (prd-author's step 5).
    backing it is not worth the cost, with the behavior the design can back as the proposal. When
    the design copies an existing operation, also read the sibling operations that change the same
    thing (the same table or screen): an audit log, a permission check or a lock they have goes into
-   a row or an open point even when the copied one lacks it
+   a row or an open point even when the copied one lacks it. What the copied operation's response
+   shows on screen (a warning, a summary, a refetch) is copied too, or the design says why not
 4. Where layers differ (the database allows what the API refuses), say which one the user meets,
    or list it as an open point
 5. Add rows for what changes outside the feature: values managed by hand or by an admin,
@@ -76,7 +77,13 @@ the PRD's loop. Link the finished doc from the PRD (prd-author's step 5).
    waits for old clients to leave or for a trial stage to pass reads the mechanism that should
    enforce it (a forced update, a stage gate) in the code: how it compares versions, whether users
    can skip it, and what happens when it fails; when it does not enforce the step, the proposal is a
-   design that keeps working while old clients remain
+   design that keeps working while old clients remain. A design that removes rows, marks them
+   deleted or adds a state lists, by searching the code rather than trusting the PRD, every place
+   that inserts rows into that table and every reader that gives a missing row a meaning (a set
+   built from existing rows, an inner join, a create-if-missing branch, a write that fails on not
+   found). A design that makes an element clickable, or adds one that looks the same, lists the
+   existing tests and test helpers that read state from that element's presence, count, test id or
+   role, and fixes them or gives the new element its own marker
 6. Keep open points in one list, each with a proposal and who decides. Ids are unique across the
    design docs of one PRD (continue the PRD's question ids for the owner's points, and the other docs'
    ids for the implementation team's)
