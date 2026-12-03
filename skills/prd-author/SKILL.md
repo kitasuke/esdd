@@ -18,12 +18,23 @@ held as a frame and IRs, and the document is rendered from them; it is never edi
 
 1. Ask the owner for the frame: problem, users, goals with a metric each, non-goals, and the free
    sections the profile requires ([The PRD frame](../../docs/prd.md#the-prd-frame)). An unanswered
-   field gets `TBD`; do not write a plausible goal or metric for them
+   field gets `TBD`; do not write a plausible goal or metric for them. Material the owner wrote
+   as a design (a ticket that already defines formulas and scope) is still a draft: confirm the
+   problem, who decides what, the definitions of what is counted and each usecase's scope in the
+   first round before turning its sentences into behavior. When the owner changes a definition,
+   go back over every rule taken from the material and drop or re-ask the ones that no longer
+   hold. Leave a usecase whose scope is undecided out of the frame's `usecases` until the scope
+   question is answered; linked, it renders as decided spec
 2. Split the behavior into usecases and draft one IR each from what the owner said. Each IR's
    `source.spec` names the frame. Cells the owner did not talk about stay undeclared
 3. Ask what nobody declared: the candidate events, actors, outcomes and screens of the loop's step 4,
    each with a proposal. Write a rejected candidate down as a non-goal or an `impossible` with its
-   reason, and an unanswered one in the frame's `questions` with its id and severity. A calculation,
+   reason, and an unanswered one in the frame's `questions` with its id and severity. A feature that
+   shows numbers (counts, rates, totals) gets, for each number: whether to split it further (by
+   route or kind) and whether the parts sum to the whole (a check equation), what to suspect when
+   the rate looks bad and how it is easily misread (including a similar metric from another
+   analysis), and how the number changes when units with different settings are mixed, and where a
+   record lands when part of it is missing. A calculation,
    import or scheduled job with no screen gets few candidates from that list; ask instead about the
    edges of its inputs (no data, zero, a value that changes partway through the period, a record
    that moved from another unit, the same run twice), inputs that arrive late or get corrected
