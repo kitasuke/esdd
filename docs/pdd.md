@@ -88,7 +88,10 @@ Judge a thread by what it says, not by its resolved flag. Authors often answer a
 body and leave the thread open, so the flag alone overstates what is open. A thread is settled when
 its last comment says the change was made and the body shows that change. A thread about naming or
 internal design is not a question for the IR, whatever its flag; sort it like any other statement
-([above](#what-in-a-design-doc-is-spec)).
+([above](#what-in-a-design-doc-is-spec)). When a thread points at text that a later version
+removed, read the removed text from the page history as the owner's earlier intent, and ask whether
+it still holds when nothing says why it went. This holds for PRD threads and design doc threads
+alike.
 
 - **A thread whose change landed in some layers only** (the database was made to allow an empty
   body, the API still requires one) is a disagreement within the doc (below), not a settled thread
@@ -354,7 +357,7 @@ one row per concern, and the check refuses a missing row:
 | Downstream identity | each call one component makes to another inside a request: whose identity the callee sees (the signed-in user passed through, the calling component, or none when nobody is signed in), and whether the callee's permission check accepts it |
 | Lost responses | the other side did the work but the response never came: what is left, and how it is repaired |
 | Undocumented errors | an external service returns an error its documentation does not list |
-| Tightening switches | a switch that tightens access: what was issued before it, the side it falls to when it cannot be read, the environments that allow test values (listed as allowed, not only production refused), and every caller that sends the credential (screens, scripts, tests, other services), found by searching the clients for where they read it rather than taken from the design doc; and when a step of this or any migration waits for old clients to leave or for a trial stage to pass, whether the mechanism (a forced update, a stage gate) really enforces it: how it compares versions, whether users can skip it, and what happens when it fails; when a step removes the compatibility code, what the server does with old-format input that still arrives and how it is counted; and every sender of a message or API whose format changes, found by searching the code (test stand-ins, command-line tools and scripts included) rather than taken from the design doc |
+| Tightening switches | a switch that tightens access: what was issued before it, the side it falls to when it cannot be read, the environments that allow test values (listed as allowed, not only production refused), and the rest of the pdd-author step 5 checklist (credential callers, steps that wait for old clients, old-format input, senders) |
 | Done once | an action done once (draw, subscribe, register, fetch and keep): what rebuilds or clears the thing it acts on (a screen, a map, a connection, a cache), and what does it again |
 | Periodic jobs | a job that runs on a schedule: how long a run lasts against the interval (a scheduler skips or overlaps the next run), and what a failed run leaves until the next one |
 | Terms | the names and wording, checked against the project's glossary |
