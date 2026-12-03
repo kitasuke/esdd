@@ -324,7 +324,7 @@ which ones are asked rather than assumed, and how far a proposal reaches.
   on Y") and `applies_to` (the spec item and the IR places the answer changed, as the run names
   them). A third, `rating`, is the answerer's verdict on the question (useful, already known, not
   needed), copied from the report's rating table, so the precision of the questions can be counted
-  across rounds. A decision that answers no question (a revision of the spec that changes behavior, a scope
+  across rounds; a question with no answer gets an entry with only its id and `rating`. A decision that answers no question (a revision of the spec that changes behavior, a scope
   change, an agreement at a kickoff) goes in the same file under `decisions:` with its own ids
   (`D-1`, …) and the same fields, so one file lists everything decided about the spec, each with
   where it was decided and what it changed. A decision without a source is not a decision yet;

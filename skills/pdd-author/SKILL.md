@@ -94,9 +94,9 @@ the PRD's loop. Link the finished doc from the PRD (prd-author's step 5).
      sends the credential (search the clients for where they read it)
    - **Changes a message or API format**: every sender (test stand-ins, command-line tools and
      scripts included), and what the server does with old-format input once the compatibility code
-     is gone
+     is gone (drops, refuses or takes it with defaults) and how that is counted
    - **Has a step that waits for old clients to leave or for a trial stage to pass**: read the
-     mechanism that should enforce it (a forced update, a stage gate): how it compares versions,
+     mechanism that should enforce it (a forced update, a stage gate): how it compares versions (equal, or at least),
      whether users can skip it, and what happens when it fails. When nothing enforces the step,
      propose a design that keeps working while old clients remain
    - **Removes rows, marks them deleted or adds a state**: every place that inserts rows into that

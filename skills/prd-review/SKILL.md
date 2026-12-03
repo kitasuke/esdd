@@ -23,8 +23,8 @@ Collect these before converting. Ask for any that are missing:
 ## Steps
 
 1. Record the PRD in `source.spec` / `source.version`, with the input mode. When a comment thread
-   points at text that a later version removed, read the removed text from the page history as the
-   owner's earlier intent, and ask whether it still holds when nothing says why it went
+   points at text that a later version removed, read it as
+   [docs/pdd.md](../../docs/pdd.md#comments-and-open-threads) says
 2. Look for design docs ([Finding the design docs](../../docs/pdd.md#finding-the-design-docs)): the
    frame's `design_docs` first when there is a frame, then the links in the PRD, then the pages that
    link to the PRD. A feature often has several. Count a doc found in several places once.

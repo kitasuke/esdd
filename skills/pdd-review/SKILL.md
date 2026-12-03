@@ -52,8 +52,9 @@ prd-review passes these. Ask for any that are missing:
    PRD frame's `questions` when there is a frame, with their id and severity, and the implementation
    team's do not. A design doc with a switch that tightens access is asked about the sessions issued
    before it, which way it falls when its value cannot be read, and the tests and scripts on the old
-   path, when it does not say, and every caller that sends the credential is found by searching the
-   clients for where they read it, not taken from the design doc; a step that waits for old clients to leave or for a trial stage to pass is asked about when the mechanism that should enforce it (a forced update, a stage gate) does not, read in the code for how it compares versions, whether it can be skipped, and what happens when it fails; a step that removes compatibility code is asked what the server does with old-format input that still arrives, and every sender of a message or API whose format changes is found by searching the code (test stand-ins, command-line tools and scripts included), not taken from the design doc; one that calls another service from inside a request the user has not
+   path, when it does not say. Every item of the pdd-author checklists (its steps 3 and 5) is checked
+   the same way: asked about when the design doc does not cover it, with every "every" list found by
+   searching the code, not taken from the design doc. One that calls another service from inside a request the user has not
    signed in to is checked for each downstream permission under that request's identity
    ([docs/pdd.md](../../docs/pdd.md#writing-a-design-doc), steps 1 and 4). Behavior that rests on a
    thinly documented external API is asked about when the design doc does not say it was tried on the
