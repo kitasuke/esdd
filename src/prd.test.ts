@@ -125,6 +125,15 @@ describe("checkPrd", () => {
     ]);
   });
 
+  it("turns a marker in a user's description or a non-goal into a warn", () => {
+    const marked = frame(FRAME.replace("the person who proceeds", "TBD").replace("non_goals: []", "non_goals: [TBD]"));
+    expect(checkPrd(marked, []).filter((f) => f.check === "prd-pending").map((f) => f.message)).toEqual([
+      "users[operator].description: an unanswered marker (TBD) remains. Ask the PRD owner",
+      "goals[G1].target: an unanswered marker (TBD) remains. Ask the PRD owner",
+      "non_goals[0]: an unanswered marker (TBD) remains. Ask the PRD owner",
+    ]);
+  });
+
   it("keeps an unanswered question of the frame open", () => {
     const asked = frame(`${FRAME}questions:\n  - { question: "Who may cancel?", proposal: the operator }\n`);
     expect(checkPrd(asked, []).filter((f) => f.check === "prd-questions").map((f) => f.message)).toEqual([
@@ -182,6 +191,19 @@ describe("design_docs", () => {
     const md = renderPrd(withDocs('[{ spec: "https://example.com/design", label: Notes design }, { spec: "https://example.com/b" }]'), ucs, []);
     expect(md).toContain("## Design docs\n\n- [Notes design](https://example.com/design)\n- https://example.com/b\n");
     expect(renderPrd(frame(), ucs, [])).not.toContain("## Design docs");
+  });
+
+  it("renders a case input that is a map as key: value, not as JSON", () => {
+    const withRule = `${IR}rules:
+  - id: RULE-001
+    name: shown when
+    cases:
+      - { input: { status: open, mine: true }, expected: the button is shown }
+      - { input: { status: closed, mine: true }, expected: the button is hidden }
+`;
+    const md = renderPrd(frame(), [{ file: "test.usecase.yaml", model: model(withRule) }], []);
+    expect(md).toContain("| status: open, mine: true | the button is shown |");
+    expect(md).not.toContain('{"status"');
   });
 
   it("keeps only the heading when marked always and the frame lists none", () => {
