@@ -23,7 +23,16 @@ held as a frame and IRs, and the document is rendered from them; it is never edi
    `source.spec` names the frame. Cells the owner did not talk about stay undeclared
 3. Ask what nobody declared: the candidate events, actors, outcomes and screens of the loop's step 4,
    each with a proposal. Write a rejected candidate down as a non-goal or an `impossible` with its
-   reason, and an unanswered one in the frame's `questions` with its id and severity
+   reason, and an unanswered one in the frame's `questions` with its id and severity. A calculation,
+   import or scheduled job with no screen gets few candidates from that list; ask instead about the
+   edges of its inputs (no data, zero, a value that changes partway through the period, a record
+   that moved from another unit, the same run twice), inputs that arrive late or get corrected
+   (whether a recalculation keeps the values already imported, which way the error goes when an
+   import is missing or out of order, whether corrections can go down), the size of the impact (how
+   many people and how much money change, per unit, and what the estimate assumes), and who decided
+   each rule and when. A question with no basis for a proposal, or one the owner leaves undecided,
+   stays in the frame's `questions`: do not write a provisional answer into the IR for it, since the
+   rendered PRD would show it as decided
 4. Check, and ask the findings as questions with a proposal and a tier
    ([pipeline.md](../../docs/pipeline.md#questions-and-severity)):
 
