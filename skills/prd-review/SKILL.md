@@ -58,7 +58,10 @@ Collect these before converting. Ask for any that are missing:
    and the mapping from findings to questions. For each design doc, add what pdd-review hands back
    (the statements taken, the thread readings, the pages skipped, the concerns table). With several
    design docs, list the IR items that none of them backs or names as left to another part. Check the
-   report's concerns tables with `npm run check -- --concerns <report.md>`
+   report's concerns tables with `npm run check -- --concerns <report.md>`. End the report with a
+   rating table, one row per question id, where the answerer marks each question useful, already
+   known or not needed, with a short note; on a re-review, copy each rating to the ledger's
+   `rating` and report the counts
 8. Fold answers in with `npm run check -- <ir.yaml> ... --answers <ledger.yaml>`, then check every
    IR again. A re-review after the spec changed converts it again rather than patching the IRs,
    and sorts the questions into answered, open and new
