@@ -67,7 +67,13 @@ the PRD's loop. Link the finished doc from the PRD (prd-author's step 5).
    migrations of existing items, cascading deletes. A switch that tightens access also covers the
    sessions and credentials issued before it, which way it falls when its value cannot be read, and
    the tests and scripts on the old path, with every caller that sends the credential found by
-   searching the clients for where they read it
+   searching the clients for where they read it. A change of a message or API format lists every
+   sender found by searching the code (test stand-ins, command-line tools and scripts included) and
+   says what the server does with old-format input once the compatibility code is gone. A step that
+   waits for old clients to leave or for a trial stage to pass reads the mechanism that should
+   enforce it (a forced update, a stage gate) in the code: how it compares versions, whether users
+   can skip it, and what happens when it fails; when it does not enforce the step, the proposal is a
+   design that keeps working while old clients remain
 6. Keep open points in one list, each with a proposal and who decides. Ids are unique across the
    design docs of one PRD (continue the PRD's question ids for the owner's points, and the other docs'
    ids for the implementation team's)
