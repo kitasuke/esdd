@@ -224,6 +224,17 @@ describe("checkConcerns", () => {
     expect(checkReportConcerns(report())).toEqual([]);
   });
 
+  it("reads the ids of a report that splits its questions by tier", () => {
+    const split = report({ concurrent: "two tabs (Q1, W1)", questions: false }).replace(
+      "## Concerns",
+      ["## Must-ask questions", "", "| Id | Question |", "| - | - |", "| Q1 | Who wins? |", "", "## Assumptions", "", "| Id | Applied answer |", "| - | - |", "| W1 | the first |", "", "## Concerns"].join("\n"),
+    );
+    expect(checkReportConcerns(split)).toEqual([]);
+    expect(checkReportConcerns(split.replace("| W1 | the first |", "| W2 | the first |")).map((f) => f.message)).toEqual([
+      expect.stringMatching(/W1 is not in the question list$/),
+    ]);
+  });
+
   it("checks the ids a report's answers cite against its question list, not a quoted open points table", () => {
     expect(checkReportConcerns(report({ concurrent: "two tabs (Q1, W1)", quoted: true }))).toEqual([]);
     expect(checkReportConcerns(report({ concurrent: "the lock (O1, Q7)", quoted: true })).map((f) => f.message)).toEqual([
@@ -231,7 +242,7 @@ describe("checkConcerns", () => {
       expect.stringMatching(/Q7 is not in the question list$/),
     ]);
     expect(checkReportConcerns(report({ concurrent: "two tabs (Q1)", questions: false })).map((f) => f.message)).toEqual([
-      expect.stringMatching(/Q1 is not in the question list \(no "Questions" table\)$/),
+      expect.stringMatching(/Q1 is not in the question list \(no "Questions" or "Must-ask questions" or "Assumptions" table\)$/),
     ]);
   });
 });

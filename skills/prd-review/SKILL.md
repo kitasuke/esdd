@@ -37,7 +37,9 @@ Collect these before converting. Ask for any that are missing:
    ([Running a review round](../../docs/pipeline.md#running-a-review-round)). For everyone who
    holds a position, a turn, a permission or a lock (the first in a queue, an assignee, an
    approver), ask whether the flow stops when that person does not act or is wrong, and who else can
-   release it (an operator, a timeout, the next in line) when the spec does not say
+   release it (an operator, a timeout, the next in line) when the spec does not say, even when the
+   code has the same gap. For each fact the spec shows on one surface, ask whether another surface
+   that shows the same list or object shows it too
 4. For each design doc, run pdd-review's steps against the same IRs
 5. Check, and get the open questions worded for the owner:
 

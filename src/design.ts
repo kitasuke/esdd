@@ -56,7 +56,7 @@ export const DEFAULT_DESIGN_LABELS: DesignDocLabels = {
   openPointId: "[A-Z]{1,2}\\d+",
   implementationDeciders: ["implementation team"],
   concernHeadings: ["Concerns"],
-  questionHeadings: ["Questions"],
+  questionHeadings: ["Questions", "Must-ask questions", "Assumptions"],
   concerns: [
     // two requests at once against a count, a limit or a unique value: read-then-compare needs a lock
     "Concurrent requests",
@@ -316,14 +316,28 @@ export function checkConcerns(doc: DesignDoc, cited?: { ids: Set<string>; list: 
  */
 export function checkReportConcerns(source: string): Finding[] {
   const l = labels();
-  const q = tableUnder(source.split(/\r?\n/), l.questionHeadings);
+  const lines = source.split(/\r?\n/);
   const ids = new Set<string>();
-  if (q?.table) {
-    const found = q.table.header.findIndex((h) => l.idHeaders.some((n) => h.toLowerCase() === n.toLowerCase()));
-    const col = found >= 0 ? found : 0;
-    for (const r of q.table.rows) if (r.cells[col]) ids.add(r.cells[col]!);
+  let tables = 0;
+  // A report may split its questions by tier (must-ask, assumptions), so every table under every question heading counts
+  for (let i = 0; i < lines.length; i++) {
+    const h = headingText(lines[i]!);
+    if (!h || !matchesHeading(h.text, l.questionHeadings)) continue;
+    for (let j = i + 1; j < lines.length; j++) {
+      const next = headingText(lines[j]!);
+      if (next && next.level <= h.level) break;
+      if (!lines[j]!.trim().startsWith("|")) continue;
+      const header = splitRow(lines[j]!);
+      const found = header.findIndex((c) => l.idHeaders.some((n) => c.toLowerCase() === n.toLowerCase()));
+      const col = found >= 0 ? found : 0;
+      for (j++; j < lines.length && lines[j]!.trim().startsWith("|"); j++) {
+        const cells = splitRow(lines[j]!);
+        if (!isSeparator(cells) && cells[col]) ids.add(cells[col]!);
+      }
+      tables++;
+    }
   }
-  const list = q?.table ? "the question list" : `the question list (no ${l.questionHeadings.map((h) => `"${h}"`).join(" or ")} table)`;
+  const list = tables ? "the question list" : `the question list (no ${l.questionHeadings.map((h) => `"${h}"`).join(" or ")} table)`;
   return checkConcerns(parseDesignDoc(source), { ids, list });
 }
 

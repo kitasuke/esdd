@@ -108,6 +108,12 @@ A code-derived answer takes the tier its relation to the spec gives it
 | decides what the spec leaves open | an assumption whose basis is the code location; the reverse question is on the assumption list |
 | does something else than the spec says | must-ask: which is right, and does the implementation follow the revised spec |
 
+Agreement with the code removes only the "which is right" question. A gap the spec and the code
+share is still a gap: a dead end both of them have (the one who holds a turn does not act, and
+nobody else can release it), or a fact the spec shows on one surface that another surface showing
+the same list leaves out. Code matching the spec cannot reveal either, so the converter's own
+checks for dead ends and missing cases run on implemented parts too.
+
 Mode B carries one obligation that keeps it from becoming circular: **no code-derived
 fact enters the IR silently.** Each one is recorded twice — as a delta (version n →
 n+1, listed as a table in the IR's header comment) and as a reverse question to the
