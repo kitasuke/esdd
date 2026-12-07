@@ -16,8 +16,8 @@ Collect these before converting. Ask for any that are missing:
 - the PRD (or PRD frame) and its edit time
 - the design docs linked from it ([Finding the design docs](../../docs/pdd.md#finding-the-design-docs)),
   and any the operator names
-- the input mode: A (spec only, the default for a review of the spec itself) or B (spec plus
-  implementation) ([Input modes](../../docs/pipeline.md#input-modes--who-answers-the-questions))
+- the merged and open changes that implement the spec. The parts they cover are read in mode B,
+  the rest in mode A ([Input modes](../../docs/pipeline.md#input-modes--who-answers-the-questions))
 - the existing IRs, if any, and the previous report and ledger on a re-review
 
 ## Steps
@@ -54,8 +54,10 @@ Collect these before converting. Ask for any that are missing:
    questions by the part of the screen they are about, number them in that order, and give each
    location as page and heading, both places for a contradiction
 7. Report once, where the run is tracked: the sources with their versions (for each design doc, also
-   the time of its newest comment), the question list with a "who decides" column, the assumptions,
-   and the mapping from findings to questions. For each design doc, add what pdd-review hands back
+   the time of its newest comment; for each implementing change, its commit), the must-ask questions
+   with a "who decides" column, the assumptions as a separate list, the notes in an appendix
+   ([Accept by default](../../docs/pipeline.md#accept-by-default)), and the mapping from findings to
+   questions. For each design doc, add what pdd-review hands back
    (the statements taken, the thread readings, the pages skipped, the concerns table). With several
    design docs, list the IR items that none of them backs or names as left to another part. Check the
    report's concerns tables with `npm run check -- --concerns <report.md>`. On a re-review, set each

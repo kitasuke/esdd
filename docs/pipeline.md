@@ -92,16 +92,28 @@ Declare one of two input modes when you start converting a spec:
 | Holes in the spec | become questions | may be filled from the code, but only as recorded deltas |
 
 In mode A, never assert at a finer granularity than the spec commits to; a finer fact
-becomes a question. A review of the spec itself stays in mode A; switch to mode B only
-when asked to reconcile the spec with the code, and still raise code-derived facts as
-reverse questions.
+becomes a question. A review of the spec itself reads in mode A only the parts nothing
+implements yet. Before converting, search for merged and open changes that implement the
+spec (its ticket and sub-tickets, the screens and API names it adds): specs are often
+revised while the feature is being built, and an open change's branch is then the
+implementation. The parts those changes cover are read in mode B, with the change and
+commit recorded in `source.sources`.
+
+A code-derived answer takes the tier its relation to the spec gives it
+([Accept by default](#accept-by-default)):
+
+| The code… | Question |
+| --- | --- |
+| does what the spec says | none; the code confirms the fact |
+| decides what the spec leaves open | an assumption whose basis is the code location; the reverse question is on the assumption list |
+| does something else than the spec says | must-ask: which is right, and does the implementation follow the revised spec |
 
 Mode B carries one obligation that keeps it from becoming circular: **no code-derived
 fact enters the IR silently.** Each one is recorded twice — as a delta (version n →
 n+1, listed as a table in the IR's header comment) and as a reverse question to the
 owner ("the implementation does X, the spec says Y or nothing — which is right?").
 Treat a mode B run that produced no delta table and no reverse questions as a sign the
-loop is broken. Record the mode in `source.version` and the implementation reference
+loop is broken, unless its report says every code-derived fact matched the spec. Record the mode in `source.version` and the implementation reference
 (repository, commit) as an entry of `source.sources`. Read the implementation only where an IR slot
 points: branches and visible text for transitions and outcomes, validation and
 fallbacks for rules, concurrent handlers for races, form validation for inputs, flags
@@ -360,7 +372,7 @@ note tier below, which decides how a question is handled.
 | scope the owner has not decided: a use case or non-goal taken from material that only defers it ("next phase", "later"), or from the author's own reading; a non-goal that conflicts with a flow | "Does this spec build {X}?" with the questions that depend on the answer listed under it | critical, asked first |
 | `races` (same state, different actors, no declaration) | "In {state}, if {A} and {B} happen at almost the same time, which wins, and what does the user see?" | warning |
 | `pending` (TBD), undecided copy, unobservable outcome, unknown actor or surface | quote the passage and ask for the concrete value | warning |
-| candidate events missing from the universe, format limits | ask as a candidate | suggestion |
+| candidate events missing from the universe (only with evidence, below), format limits | ask as a candidate | suggestion |
 | `coverage` (transitions no spec flow walks), `--suggest-paths` | "Should this path be part of the spec's main use cases?" | suggestion |
 
 - **Ask scope first.** A scope question decides which other questions exist: when the owner drops
@@ -395,6 +407,13 @@ note tier below, which decides how a question is handled.
   reviews one decision, not one per IR. `--prd` checks that the declarations agree (`prd-assumptions`)
 - **Don't duplicate the owner's own list.** If the spec already lists an item as an open
   decision, reference it and name the cell it fills instead of raising a new question
+- **Raise a candidate event only with evidence.** Cancel, timeout, network failure, no
+  permission, a double action and empty input fit almost any feature, so listing them by habit
+  buries the questions that matter. Raise one only when the spec, the design doc, the code or a
+  similar existing screen shows it can happen in this feature (there is a submit that can fail,
+  an external call, two people acting on the same thing, a branch in the code), and cite that
+  evidence. In one trial, reviewers said the question lists were full of trivial items; generic
+  candidates were among them
 
 ### Accept by default
 
@@ -413,6 +432,15 @@ assumption on that list, and the approval record names them (`assumptions_accept
 [approval.md](approval.md#the-approval-record)), so "approved with these assumptions"
 is explicit in the file and in its history. The owner only writes something for the
 assumptions they disagree with.
+
+The report gives each tier its own section, in this order: the must-ask questions with their
+proposals; the assumptions as a compact list (question, applied answer, basis) with one line on
+how to override them; the notes in an appendix, one line each and without proposals. The
+summary carries the must-ask questions in full and only the counts of the others. Do not put the
+tiers in one table with the tier as a column: every row then reads as a decision to make, and in
+one trial reviewers reported the list as mostly trivial although most rows were assumptions and
+notes. A question answered `not-needed` on re-review says in one line what made it too small; the
+next round on the same spec does not raise that kind again unless a must-ask rule applies.
 
 In one trial, this would have cut 24 answers to about 8, plus one list to scan. The risk
 is that defaults get rubber-stamped; two things keep that in check: must-ask is decided
