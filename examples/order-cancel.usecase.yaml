@@ -5,6 +5,10 @@ name: Order cancellation
 source:
   spec: "https://example.com/specs/order-cancel" # link to the spec (PRD etc.)
   version: "v1"
+  approval:
+    approved_by: spec owner
+    approved_at: "2026-10-21"
+    record: "https://example.com/issues/123#comment-456"
 
 initial: PLACED
 

@@ -21,6 +21,8 @@ target IRs → test code / implementation code → execution
 ```
 
 Nothing is generated from an IR before it is approved — neither tests nor implementation.
+A run that reads test results or tags for an IR with no approval record gets an `unapproved-tests`
+warn (an error under `--strict`).
 
 Quality assurance concentrates on the two ends:
 

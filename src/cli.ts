@@ -72,7 +72,7 @@ import { parseBindings, runBindingsChecks } from "./bindings.ts";
 import { checkScope, coveredCells, inputConditions, runChecks } from "./checks.ts";
 import { loadObservationNames } from "./definitions.ts";
 import { renderDigest } from "./digest.ts";
-import { checkApproved, checkBinding, escalatePending } from "./approval.ts";
+import { checkApproved, checkBinding, checkTestsFromApproved, escalatePending } from "./approval.ts";
 import { checkDesign, checkReportConcerns, parseDesignDoc } from "./design.ts";
 import { existsSync } from "node:fs";
 import { configure, type EsddConfig } from "./config.ts";
@@ -784,6 +784,7 @@ async function main(): Promise<void> {
         findings.push(...tags.findings);
         tagRows = tags.rows;
       }
+      if (testResults || testSources.length > 0) findings.push(...checkTestsFromApproved(model));
       if (args.approved) {
         findings = escalatePending(findings);
         findings.push(...checkApproved(model, file));

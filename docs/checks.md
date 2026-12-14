@@ -40,6 +40,7 @@ every one of them has found something.
 | assumptions | method | every applied assumption is declared once, with question, proposal and basis |  |
 | approval | must-not-slip | an approved IR carries who approved which spec version, and has no open question |  |
 | approval-binding | must-not-slip | the committed approved IR is the frozen draft that was approved |  |
+| unapproved-tests | must-not-slip | tests read for an IR (results, tags, a tag map) come from an approved one |  |
 | bindings-schema | input | the bindings file's shape |  |
 | bindings-unique | input | two elements are not addressed the same way |  |
 | bindings-events | input | bindings name only events the IR declares |  |
