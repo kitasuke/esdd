@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { checkApproved, checkBinding, escalatePending } from "./approval.ts";
+import { checkApproved, checkBinding, checkTestsFromApproved, escalatePending } from "./approval.ts";
 import { parse as parseYaml } from "yaml";
 import { runChecks } from "./checks.ts";
 import { parseIR } from "./parse.ts";
@@ -181,5 +181,16 @@ describe("checkBinding", () => {
     expect(binding(twoStates(irWith(WRITTEN_SOURCE)), irWith(FROZEN_SOURCE))).toEqual([
       "approval-binding: differs from the frozen draft frozen.yaml at states[0].id: only the versions in source and source.approval may change after approval",
     ]);
+  });
+});
+
+describe("checkTestsFromApproved", () => {
+  it("warns when tests were read for an IR with no approval record", () => {
+    const findings = checkTestsFromApproved(model(irWith(`{ spec: "https://example.com/spec", version: "v1" }`)));
+    expect(findings.map((f) => [f.level, f.check])).toEqual([["warn", "unapproved-tests"]]);
+  });
+
+  it("says nothing for an approved IR", () => {
+    expect(checkTestsFromApproved(model(irWith(APPROVED_SOURCE)))).toEqual([]);
   });
 });

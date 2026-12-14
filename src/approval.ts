@@ -11,6 +11,23 @@ import type { Finding, Model } from "./types.ts";
 
 const DATE = /^\d{4}-\d{2}-\d{2}(T[\d:.]+(Z|[+-]\d{2}:?\d{2})?)?$/;
 
+/**
+ * Tests exist only for an approved IR (docs/pipeline.md: nothing is generated before approval). A run that
+ * reads results or tags for an IR with no approval record traced tests against a contract nobody approved.
+ */
+export function checkTestsFromApproved(model: Model): Finding[] {
+  if (model.ir.source.approval) return [];
+  return [
+    {
+      level: "warn",
+      check: "unapproved-tests",
+      message:
+        `${model.ir.usecase} has no source.approval, but tests for it were read (--results / --tags / --tag-map): ` +
+        "tests are generated from the approved IR only. Approve the IR first, or treat these results as a draft run",
+    },
+  ];
+}
+
 export function checkApproved(model: Model, file: string): Finding[] {
   const findings: Finding[] = [];
   const err = (message: string) => findings.push({ level: "error", check: "approval", message });
