@@ -154,6 +154,7 @@ With the target IR passed alongside, the check covers the full population the IR
 | IR element | Unit | Integration (every scenario) | E2E (`critical: true` only) |
 | --- | --- | --- | --- |
 | `rules[].cases` | one table-driven test per rule, one row per case in IR order; a server-kept rule's table is a backend test instead | — (shows through scenario outcomes) | — |
+| `rules[].property` (a rule with a `kind`) | a property-based test next to the table: inputs generated outside the cases (both sides of each bound, values the table does not list, repeats and reorders), asserting the property sentence rather than a case's expected value. For a server-kept rule it is a backend test that generates sequences of operations against the real database and checks the property once they settle | — | — |
 | `scenarios[].given` | — | the fake's state, set before the page opens | data created through the real system's seed or API |
 | `scenarios[].path` | — | one driver call per event, in path order, by the event's `actor` | the same, through the same driver |
 | the transition `to` of each step | — | the fake's response for the event's operation | — (the real system decides) |
@@ -893,6 +894,11 @@ evidence page is the lasting record that the behavior was verified at generation
   why in the scenario; send spec drift to a human like any other drift
 - Unit tests immediately after generation are expected Green (the function and the
   test come from the same case table). Red there means a generator bug
+- A property-based test is the exception: its inputs do not come from the case table,
+  so it can be Red at birth. The counterexample is either a bug in the function or an
+  input the table never decided; either way it goes on the question list with the
+  counterexample, and becomes a case once the owner answers. Do not shrink the generated
+  inputs back to the table to make it pass
 - Under co-generation (implementation and tests generated from the same contract)
   the two agree constructively, so the safety net moves to contract review
   (bindings + generation decision records). co-generation without contract review is
