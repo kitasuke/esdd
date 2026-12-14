@@ -181,7 +181,7 @@ question list.
   after the change merges: never point at a draft IR in an uncommitted working directory. When
   no IR is committed, a test points at the committed scenario file it follows, and the scenario
   file says that no IR is committed and that it is the source. Check it mechanically in the run's
-  own checks (the checker does not read test files) — resolve every header path against the
+  own checks (the checker reads test files for their tags only, not their headers) — resolve every header path against the
   commit and fail on draft paths or files that are not there.
   Examples in the docs count: in one repository the only example of a code header pointed at
   the draft directory, and a dozen committed files did the same

@@ -110,7 +110,7 @@ export interface NcEntry {
 }
 
 /** A node tag (`<usecase>__<node>`) → the sources that recorded a negative control for it */
-export type ScenarioControls = Map<string, { status: NcStatus; source: string }[]>;
+export type ScenarioControls = Map<string, { status: NcStatus; source: string; problems?: string[] }[]>;
 
 export interface TraceDoc {
   trace: string;
@@ -339,23 +339,25 @@ function validateNcEntry(entry: unknown): string[] {
     if (!Array.isArray(controls) || controls.length === 0) {
       return ["status: verified needs at least one entry in controls"];
     }
-    controls.forEach((c, i) => {
-      if (!isRecord(c)) {
-        problems.push(`controls[${i}] must be a map`);
-        return;
-      }
-      for (const key of NC_CONTROL_REQUIRED) {
-        if (!nonEmpty(c[key])) problems.push(`controls[${i}].${key} is empty`);
-      }
-      if (nonEmpty(c["verified"]) && !DATE_PREFIX.test(c["verified"].trim())) {
-        problems.push(`controls[${i}].verified must start with a date (YYYY-MM-DD)`);
-      }
-      if (c["layer"] !== undefined && !(AUTOMATED_LAYERS as readonly unknown[]).includes(c["layer"])) {
-        problems.push(`controls[${i}].layer must be one of ${AUTOMATED_LAYERS.join(" / ")}`);
-      }
-    });
+    controls.forEach((c, i) => problems.push(...validateNcControl(c, `controls[${i}]`)));
   } else if (!nonEmpty(entry["reason"])) {
     problems.push(`status: ${status} needs a reason`);
+  }
+  return problems;
+}
+
+/** One verified control: the breakage it records, and the failure seen, dated */
+function validateNcControl(c: unknown, at: string): string[] {
+  if (!isRecord(c)) return [`${at} must be a map`];
+  const problems: string[] = [];
+  for (const key of NC_CONTROL_REQUIRED) {
+    if (!nonEmpty(c[key])) problems.push(`${at}.${key} is empty`);
+  }
+  if (nonEmpty(c["verified"]) && !DATE_PREFIX.test(c["verified"].trim())) {
+    problems.push(`${at}.verified must start with a date (YYYY-MM-DD)`);
+  }
+  if (c["layer"] !== undefined && !(AUTOMATED_LAYERS as readonly unknown[]).includes(c["layer"])) {
+    problems.push(`${at}.layer must be one of ${AUTOMATED_LAYERS.join(" / ")}`);
   }
   return problems;
 }
@@ -363,8 +365,9 @@ function validateNcEntry(entry: unknown): string[] {
 /**
  * Collects, from scenario / test files, the negative control records whose controls[].nodes
  * name IR nodes. nodes use the same tag as test names: `<usecase>__<node>`.
- * Only nodes attached to a verified negative_control count; validating the rest of the
- * scenario file's structure is left to the project's own tooling.
+ * Only nodes attached to a verified negative_control count, and a control takes the same shape as in
+ * trace.yaml: one with an empty field carries its problems and proves nothing. Validating the rest of
+ * the scenario file's structure is left to the project's own tooling.
  */
 export function collectScenarioControls(files: { path: string; text: string }[]): ScenarioControls {
   const map: ScenarioControls = new Map();
@@ -378,15 +381,19 @@ export function collectScenarioControls(files: { path: string; text: string }[])
     if (!isRecord(raw) || !isRecord(raw["negative_control"])) continue;
     const nc = raw["negative_control"];
     if (nc["status"] !== "verified" || !Array.isArray(nc["controls"])) continue;
-    for (const c of nc["controls"]) {
-      if (!isRecord(c) || !Array.isArray(c["nodes"])) continue;
+    nc["controls"].forEach((c, i) => {
+      if (!isRecord(c) || !Array.isArray(c["nodes"])) return;
+      const problems = validateNcControl(c, `negative_control.controls[${i}]`);
       for (const tag of c["nodes"]) {
         if (typeof tag !== "string") continue;
         const list = map.get(tag) ?? [];
-        if (!list.some((e) => e.source === path)) list.push({ status: "verified", source: path });
+        const known = list.find((e) => e.source === path);
+        if (!known) list.push({ status: "verified", source: path, ...(problems.length > 0 ? { problems } : {}) });
+        // one complete control in the file is enough for the node
+        else if (problems.length === 0) delete known.problems;
         map.set(tag, list);
       }
-    }
+    });
   }
   return map;
 }
@@ -801,6 +808,15 @@ export function runTrace(
         check: "trace-nc",
         message: `${sources.map((e) => e.source).join(", ")}: negative_control nodes entry ${tag} names no node in the IR`,
       });
+      continue;
+    }
+    for (const e of sources) {
+      if (!e.problems) continue;
+      findings.push({
+        level: "error",
+        check: "trace-nc",
+        message: `${e.source}: the negative control for ${tag} does not count: ${e.problems.join("; ")}`,
+      });
     }
   }
   const ncRecords = (n: TraceNode): { status: NcStatus; source: string }[] => {
@@ -810,7 +826,7 @@ export function runTrace(
     for (const key of keys) {
       const entry = ncDoc[key];
       if (entry) records.push({ status: entry.status, source: `trace.yaml (${key})` });
-      records.push(...(scenarioControls.get(`${tagPrefix}${key}`) ?? []));
+      records.push(...(scenarioControls.get(`${tagPrefix}${key}`) ?? []).filter((e) => !e.problems));
     }
     return records;
   };

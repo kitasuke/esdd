@@ -506,6 +506,45 @@ negative_controls:
     expect(findings.filter((f) => f.check === "trace-nc").map((f) => f.level)).toEqual(["warn"]);
   });
 
+  it("a scenario-file control with an empty field proves nothing, and says why", () => {
+    const scenarioControls = collectScenarioControls([
+      {
+        path: "scenarios/x.yaml",
+        text: `
+negative_control:
+  status: verified
+  controls:
+    - { oracle: o, verified: "last week", nodes: [UC-TEST-001__SC-001] }
+`,
+      },
+    ]);
+    const { rows, findings } = runTrace(model(STATEFUL), allGreen(), undefined, scenarioControls);
+    expect(rows.find((r) => r.node === "SC-001")?.nc).toBe("missing");
+    expect(findings.filter((f) => f.check === "trace-nc" && f.message.startsWith("scenarios/x.yaml")).map((f) => f.message)).toEqual([
+      "scenarios/x.yaml: the negative control for UC-TEST-001__SC-001 does not count: " +
+        "negative_control.controls[0].breakage is empty; negative_control.controls[0].observed_failure is empty; " +
+        "negative_control.controls[0].verified must start with a date (YYYY-MM-DD)",
+    ]);
+  });
+
+  it("one complete control in a scenario file is enough for a node another control also names", () => {
+    const scenarioControls = collectScenarioControls([
+      {
+        path: "scenarios/x.yaml",
+        text: `
+negative_control:
+  status: verified
+  controls:
+    - { oracle: o, nodes: [UC-TEST-001__SC-001] }
+    - { oracle: o, breakage: b, observed_failure: f, verified: "2026-10-14", nodes: [UC-TEST-001__SC-001] }
+`,
+      },
+    ]);
+    const { rows, findings } = runTrace(model(STATEFUL), allGreen(), undefined, scenarioControls);
+    expect(rows.find((r) => r.node === "SC-001")?.nc).toBe("verified");
+    expect(findings.filter((f) => f.message.startsWith("scenarios/x.yaml"))).toEqual([]);
+  });
+
   it("records naming nodes missing from the IR are errors (tags of other usecases are ignored)", () => {
     const scenarioControls = collectScenarioControls([
       {
