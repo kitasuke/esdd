@@ -454,6 +454,10 @@ through the scenario that reads it.
   For `eventually`, `limit` and `order` there is no such signal (an ordering rule is caught by the
   rules check's direction words), and the review asks for them in prose
 - `rule_kinds_na` is the rule-kinds counterpart of an input's `na`: a stance, with the reason
+- Read the property against the cases: every operation or condition the sentence names
+  needs at least one case. A property that says "even when pack or hand-over arrives at the
+  same time" with cases for pack only leaves hand-over undecided on screen,
+  which is a question, not something a test plan or a generator may fill in
 
 ## Assumptions and the question list
 
