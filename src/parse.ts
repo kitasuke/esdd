@@ -20,6 +20,8 @@ import {
   type Model,
   type RaceDecl,
   type RaceDef,
+  type ScenarioDef,
+  RULE_KINDS,
   type UseCaseIR,
 } from "./types.ts";
 import { config } from "./config.ts";
@@ -198,11 +200,13 @@ export function parseIR(source: string): ParseResult {
         seen.add(sc.id);
       }
       if (!sc?.name) err(`${at}: name is required`);
+      // a malformed steps list is reported once, not again as missing when / then
+      const stepsRead = sc?.steps === undefined || flattenSteps(sc, at, err);
       if (hasStateMachine) {
         if (!sc?.path || sc.path.length === 0) {
           err(`${at} (${sc?.id}): scenarios of a use case with a state machine require a path`);
         }
-      } else {
+      } else if (stepsRead) {
         if (!sc?.given?.length || !sc?.when?.length || !sc?.then?.length) {
           err(`${at} (${sc?.id}): given / when / then are all required`);
         }
@@ -243,6 +247,81 @@ export function parseIR(source: string): ParseResult {
     const at = `rules[${i}]`;
     if (!r?.id || !RULE_ID.test(r.id)) err(`${at}: id must be an ID starting with RULE-`);
     if (!r?.cases?.length) err(`${at}: at least one case is required`);
+    if (r?.kind !== undefined && !(RULE_KINDS as readonly unknown[]).includes(r.kind)) {
+      err(`${at}: kind must be one of ${RULE_KINDS.join(" / ")}`);
+    }
+    if (r?.property !== undefined && (typeof r.property !== "string" || r.property.trim() === "")) {
+      err(`${at}: property must be a sentence`);
+    }
+    if (r?.kind !== undefined && r?.property === undefined) {
+      err(`${at}: a rule with a kind needs property — the one sentence its cases are examples of`);
+    }
+  });
+  if (ir.rule_kinds_na !== undefined) {
+    const na = ir.rule_kinds_na as unknown;
+    if (typeof na !== "object" || na === null || Array.isArray(na)) {
+      err("rule_kinds_na: must map a rule kind to the reason the usecase needs no rule of that kind");
+    } else {
+      for (const [kind, reason] of Object.entries(na)) {
+        if (!(RULE_KINDS as readonly string[]).includes(kind)) err(`rule_kinds_na: ${kind} is not a rule kind (${RULE_KINDS.join(" / ")})`);
+        if (typeof reason !== "string" || reason.trim() === "") err(`rule_kinds_na.${kind}: needs the reason`);
+      }
+    }
+  }
+
+  // region / existing (shape only; checks.ts checkRegion and checkRuleCases read them)
+  if (ir.region !== undefined) {
+    const r = ir.region as unknown as Record<string, unknown> | null;
+    if (typeof r !== "object" || r === null || typeof r["name"] !== "string" || r["name"].trim() === "" || typeof r["axis"] !== "string" || r["axis"].trim() === "") {
+      err("region: needs name and axis (the input id whose conditions are the region's existing states)");
+    }
+  }
+  const EXISTING_ID = /^EXIST-[A-Z0-9-]+$/;
+  const REF_KINDS = new Set(["state", "identifier", "comment", "test-title", "assertion"]);
+  if (ir.existing !== undefined && !Array.isArray(ir.existing)) err("existing: must be a list");
+  (Array.isArray(ir.existing) ? ir.existing : []).forEach((e, i) => {
+    const at = `existing[${i}]`;
+    if (!e?.id || !EXISTING_ID.test(e.id)) err(`${at}: id must be an ID starting with EXIST-`);
+    if (typeof e?.concept !== "string" || e.concept.trim() === "") err(`${at}: concept is required`);
+    if (!Array.isArray(e?.terms) || e.terms.length === 0 || e.terms.some((t) => typeof t !== "string" || t.trim() === "")) {
+      err(`${at}: terms must be a non-empty list of strings`);
+    }
+    if (!Array.isArray(e?.refs) || e.refs.length === 0) {
+      err(`${at}: refs must be a non-empty list`);
+      return;
+    }
+    e.refs.forEach((ref, j) => {
+      const rat = `${at}.refs[${j}]`;
+      if (!REF_KINDS.has(ref?.kind)) err(`${rat}: kind must be one of ${[...REF_KINDS].join(" | ")}`);
+      if (typeof ref?.at !== "string" || !/^.+:[1-9][0-9]*$/.test(ref.at)) err(`${rat}: at must be <file>:<line>`);
+      if (typeof ref?.text !== "string" || ref.text.trim() === "") err(`${rat}: text is required`);
+      if (ref?.decision !== "update" && ref?.decision !== "keep") err(`${rat}: decision must be update or keep`);
+      if (typeof ref?.reason !== "string" || ref.reason.trim() === "") err(`${rat}: reason is required`);
+    });
+  });
+
+  // server (shape only; checks.ts checkServer reads the cells)
+  const SERVER_ID = /^SERVER-[A-Z0-9-]+$/;
+  const SERVER_CHECK_KINDS = new Set(["trim-non-empty", "enum", "format", "other"]);
+  const AT = /^.+:[1-9][0-9]*$/;
+  if (ir.server !== undefined && !Array.isArray(ir.server)) err("server: must be a list");
+  (Array.isArray(ir.server) ? ir.server : []).forEach((e, i) => {
+    const at = `server[${i}]`;
+    if (!e?.id || !SERVER_ID.test(e.id)) err(`${at}: id must be an ID starting with SERVER-`);
+    if (typeof e?.sends !== "string" || !/^[A-Za-z_]\w*(\.\w+)+$/.test(e.sends)) err(`${at}: sends must be <operation>.<variable>[.<input field>]`);
+    if (typeof e?.resolver?.at !== "string" || !AT.test(e.resolver.at)) err(`${at}.resolver: at must be <file>:<line>`);
+    if (typeof e?.resolver?.text !== "string" || e.resolver.text.trim() === "") err(`${at}.resolver: text is required`);
+    if (!Array.isArray(e?.checks)) {
+      err(`${at}: checks must be a list ([] when the handler checks nothing)`);
+      return;
+    }
+    e.checks.forEach((c, j) => {
+      const cat = `${at}.checks[${j}]`;
+      if (!SERVER_CHECK_KINDS.has(c?.kind)) err(`${cat}: kind must be one of ${[...SERVER_CHECK_KINDS].join(" | ")}`);
+      if (typeof c?.at !== "string" || !AT.test(c.at)) err(`${cat}: at must be <file>:<line>`);
+      if (typeof c?.text !== "string" || c.text.trim() === "") err(`${cat}: text is required`);
+      if (typeof c?.cell !== "string" || !/^[^×]+×[^×]+$/.test(c.cell)) err(`${cat}: cell must be <inputId>×<condition>`);
+    });
   });
 
   // inputs (input-axis declarations; the semantic cell-coverage check is checks.ts checkInputs)
@@ -274,6 +353,18 @@ export function parseIR(source: string): ParseResult {
         err(`${at} (${inp.id}): na "${cond}" requires a reason (the same obligation as impossible's reason)`);
       }
     }
+    if (inp.label !== undefined && (typeof inp.label !== "string" || inp.label.trim() === "")) {
+      err(`${at} (${inp.id}): label must be non-empty text`);
+    }
+    if (inp.condition_labels !== undefined) {
+      if (typeof inp.condition_labels !== "object" || inp.condition_labels === null || Array.isArray(inp.condition_labels)) {
+        err(`${at} (${inp.id}): condition_labels must map a condition to its label`);
+      } else {
+        for (const [cond, label] of Object.entries(inp.condition_labels)) {
+          if (typeof label !== "string" || label.trim() === "") err(`${at} (${inp.id}): condition_labels "${cond}" must be non-empty text`);
+        }
+      }
+    }
   });
 
   if (findings.some((f) => f.level === "error")) {
@@ -294,6 +385,52 @@ export function parseIR(source: string): ParseResult {
       cells,
     },
   };
+}
+
+/** steps → when and then in order, so every reader of the flat lists sees the same text */
+function flattenSteps(sc: ScenarioDef, at: string, err: (m: string) => void): boolean {
+  const steps: unknown = sc.steps;
+  if (sc.when !== undefined || sc.then !== undefined) {
+    err(`${at} (${sc.id}): write either steps or when / then, not both`);
+    return false;
+  }
+  if (!Array.isArray(steps) || steps.length === 0) {
+    err(`${at} (${sc.id}): steps must be a non-empty list of { when, then }`);
+    return false;
+  }
+  const when: string[] = [];
+  const then: string[] = [];
+  let read = true;
+  steps.forEach((step: unknown, j) => {
+    if (step === null || typeof step !== "object" || Array.isArray(step)) {
+      err(`${at} (${sc.id}): steps[${j}] must be a { when, then } mapping`);
+      read = false;
+      return;
+    }
+    // a misspelled then (thne) would drop the step's results from the checklist without a word
+    const unknown = Object.keys(step).filter((k) => k !== "when" && k !== "then");
+    if (unknown.length > 0) {
+      err(`${at} (${sc.id}): steps[${j}] has unknown keys: ${unknown.join(", ")} (a step has when and then only)`);
+      read = false;
+    }
+    const s = step as { when?: unknown; then?: unknown };
+    if (typeof s.when !== "string" || s.when.trim() === "") {
+      err(`${at} (${sc.id}): steps[${j}].when must be a string`);
+      read = false;
+      return;
+    }
+    when.push(s.when);
+    if (s.then === undefined) return;
+    if (!Array.isArray(s.then) || s.then.some((t) => typeof t !== "string")) {
+      err(`${at} (${sc.id}): steps[${j}].then must be a list of strings`);
+      read = false;
+      return;
+    }
+    then.push(...(s.then as string[]));
+  });
+  sc.when = when;
+  sc.then = then;
+  return read;
 }
 
 // In a flow sequence [a, b] an ASCII comma separates items, so a comma inside the text splits it.
@@ -421,7 +558,7 @@ function flowSplitFindings(doc: Document): string[] {
   };
   seqItems("scenarios").forEach((sc, i) => {
     if (!isMap(sc)) return;
-    for (const key of ["given", "when", "then"]) {
+    for (const key of ["given", "when", "then", "steps"]) {
       checkFlowSeq(
         sc.get(key, true),
         `scenarios[${i}]${label(sc)}.${key}`,
@@ -465,7 +602,18 @@ function expandRaces(decls: RaceDecl[], cells: Map<string, Cell[]>, events: Map<
     const at = `races[${i}]`;
     const base = { winner: r.winner, outcome: r.outcome, declaration: i };
     if (r.between.length === 2) {
-      return toArray(r.state).map((state) => ({ ...base, state, between: [r.between[0], r.between[1]!] as [string, string] }));
+      const [a, b] = [r.between[0], r.between[1]!];
+      // a race is between two events of different actors; the same event twice is a rule (docs/usecase-ir.md)
+      if (a === b) {
+        err(`${at}: between names ${a} twice; the same event arriving twice is a rule with a case per way it arrives, not a race`);
+        return [];
+      }
+      const [actorA, actorB] = [events.get(a)?.actor, events.get(b)?.actor];
+      if (actorA !== undefined && actorA === actorB) {
+        err(`${at}: ${a} and ${b} are both ${actorA}'s; a race is between events of different actors`);
+        return [];
+      }
+      return toArray(r.state).map((state) => ({ ...base, state, between: [a, b] as [string, string] }));
     }
     const [a] = r.between;
     const actor = events.get(a)?.actor;

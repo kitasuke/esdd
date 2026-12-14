@@ -72,6 +72,11 @@ requests the fake received, so both are deterministic. Because frontend and
 tests are generated together, the mapping to screen elements is closed inside the
 generation step (see [bindings.md](bindings.md) and [generation.md](generation.md)).
 
+Before generating either phase's code, decide which platforms the change has work on — the server,
+generated client code, each client — from the schema and the existing screens, not from the spec's
+words ([routing.md](routing.md)). A change whose screen needs a field the server does not have yet is
+routed server-first; the generator writes only what does not wait for it.
+
 ## Input modes — who answers the questions
 
 **The implementation may propose answers; only the spec owner decides them.** Filling
@@ -87,16 +92,34 @@ Declare one of two input modes when you start converting a spec:
 | Holes in the spec | become questions | may be filled from the code, but only as recorded deltas |
 
 In mode A, never assert at a finer granularity than the spec commits to; a finer fact
-becomes a question. A review of the spec itself stays in mode A; switch to mode B only
-when asked to reconcile the spec with the code, and still raise code-derived facts as
-reverse questions.
+becomes a question. A review of the spec itself reads in mode A only the parts nothing
+implements yet. Before converting, search for merged and open changes that implement the
+spec (its ticket and sub-tickets, the screens and API names it adds): specs are often
+revised while the feature is being built, and an open change's branch is then the
+implementation. The parts those changes cover are read in mode B, with the change and
+commit recorded in `source.sources`.
+
+A code-derived answer takes the tier its relation to the spec gives it
+([Accept by default](#accept-by-default)):
+
+| The code… | Question |
+| --- | --- |
+| does what the spec says | none; the code confirms the fact |
+| decides what the spec leaves open | an assumption whose basis is the code location; the reverse question is on the assumption list |
+| does something else than the spec says | must-ask: which is right, and does the implementation follow the revised spec |
+
+Agreement with the code removes only the "which is right" question. A gap the spec and the code
+share is still a gap: a dead end both of them have (the one who holds a turn does not act, and
+nobody else can release it), or a fact the spec shows on one surface that another surface showing
+the same list leaves out. Code matching the spec cannot reveal either, so the converter's own
+checks for dead ends and missing cases run on implemented parts too.
 
 Mode B carries one obligation that keeps it from becoming circular: **no code-derived
 fact enters the IR silently.** Each one is recorded twice — as a delta (version n →
 n+1, listed as a table in the IR's header comment) and as a reverse question to the
 owner ("the implementation does X, the spec says Y or nothing — which is right?").
 Treat a mode B run that produced no delta table and no reverse questions as a sign the
-loop is broken. Record the mode in `source.version` and the implementation reference
+loop is broken, unless its report says every code-derived fact matched the spec. Record the mode in `source.version` and the implementation reference
 (repository, commit) as an entry of `source.sources`. Read the implementation only where an IR slot
 points: branches and visible text for transitions and outcomes, validation and
 fallbacks for rules, concurrent handlers for races, form validation for inputs, flags
@@ -123,7 +146,11 @@ What the trials showed:
 A review round turns check results into questions, collects answers, and repeats until
 the IR can be approved. The converter's job is a faithful conversion, turning check
 results into questions, and adding contradictions or ambiguities it noticed while
-converting; it never decides answers (no invention). These rules keep the rounds short:
+converting; it never decides answers (no invention). The rules below keep the rounds short:
+how the questions are written, how the answers are collected, how severe each question is,
+which ones are asked rather than assumed, and how far a proposal reaches.
+
+### Writing the questions
 
 - **Every finding becomes a question in the first round.** Map each error and each
   pending marker to some question (aggregating is fine — one question per decision),
@@ -138,6 +165,62 @@ converting; it never decides answers (no invention). These rules keep the rounds
   inventing new wording. A proposal is not an answer: for a must-ask question it stays
   out of the IR, and the question counts as open until the owner accepts or replaces it.
   Ask open-ended questions that have no proposal as free text
+- **Options beside the proposal change one thing at a time.** When a question offers options
+  (a sheet the owner picks from), vary them along the question's axes one at a time from the
+  proposal: where the thing goes, its form, the condition it shows under, which surface
+  carries it. Options that all share the proposal's surface or form leave the owner only free
+  text for the rest. When the spec's own words name a form ("the name copies on click"),
+  that literal reading is always an option, next to the form a similar feature uses. For
+  wording that does not say what to change ("make it clearer"), take the options from the
+  places where components of the same kind on the same screen already differ: differences on
+  one axis (the same component, the same form) are options of one question, and a difference
+  on another axis is a question of its own, since one question lets the owner pick only one. In a replay of
+  past questions, more than a third of the proposals that missed the owner's answer had no
+  option matching it either
+- **A similar feature that differs from the spec's words is always an option.** When a
+  similar existing feature behaves differently from the literal reading of the spec on some
+  axis, that axis's question offers both: "the same as existing X" (citing the file and line)
+  and "as the spec says", each with its behavior and how it differs from the other. A
+  difference written only in a table or a note cannot be picked (in one trial, the owner chose
+  the similar feature's behavior, which the generator had found and tabled, and no option
+  offered it). If the axis has no question yet, add one to the change's questions. The
+  proposal stays the similar feature unless the spec's text describes that axis, and the
+  other is never dropped. "The same as X" means the same contents, not only the same form:
+  an option that copies X's container (a menu, say) sorts this component's actions by the
+  criterion X used ([Pattern registry](generation.md#pattern-registry-select--instantiate),
+  step 2) and says in its description which go in and which stay out. An option with X's form
+  and other contents is not called "the same as X"; its label names the difference (in five
+  trials in a row, the proposal put every action into the copied form, and the owner fixed the
+  contents in a note)
+- **Find the differences with a comparison table, not by search.** Comments and search hits
+  find only what someone wrote about. Pair the target component with the components of the same
+  kind on the same screen (the other cards on the page, the rows of another list), and fill a
+  table region by region (header, body, footer) along the axes of the comparison: where actions
+  sit and their form (a button, a menu, a select), how dates and states are shown, the toggles.
+  Each row cites both sides' files and lines and says same or different, and no row is left
+  empty: a region without comments is where differences are missed. Two components that both
+  have a sub-part of one kind (a stepper, a badge) are not "same" until what that sub-part shows
+  is compared too (step names only, or dates as well, and where). A code comment that describes
+  how the component shows something ("not here; grouped there") becomes a row of its own. In a
+  replay of one ticket, a table without these rows found the menu difference in all three runs
+  and the stepper's dates in none; with them, both in all three
+- **The condition something shows under comes from the screen that already shows it.** For the
+  axis "in which rows or states is it shown", when an existing screen or list already shows the
+  same element (the same fact, the same way in), its condition, cited by file and line, is the
+  proposal. Words in the title or the body that describe a situation ("after X", "when Y") do not
+  count as the spec stating that axis; an option narrowed to them is offered under a name that
+  says so ("narrower than <screen>"). The spec's own reading becomes the proposal only when it
+  states the condition itself ("show it only when…", "never show it for…")
+- **Ask about the component's own surface, not only its differences.** Comparing with similar
+  components finds only the forms those components have. Also list what the target component
+  shows, region by region (header, body, footer), and ask about the crowded places — several
+  controls of one kind side by side (toggles, action buttons), or code that works around lack
+  of room (truncation, a maximum width, a comment about keeping things on one line) — with
+  "keep as is" and a rearrangement (merge the controls, split the row) as options. When the
+  questions are cut to a few, keep first what affects the whole component, not what matches
+  the title's modifier, and move the rest to the change's questions (in four trials in a row,
+  only differences from similar components were asked, and neither of the two rearrangements
+  the person made inside the component was in any question)
 - **Check the existing screen before using it as a basis.** When a proposal says "the
   same as existing X" (the same situation's text, the neighboring column, existing
   values on the same screen), look up how X appears today — in the client code, its
@@ -156,6 +239,21 @@ converting; it never decides answers (no invention). These rules keep the rounds
   becomes a must-ask question: "what does X show today — please transcribe it into the spec". This is
   the one place mode A reads the implementation, and only for how the existing thing is
   displayed; the new feature's behavior still comes from the spec and the answers
+- **Check every fact a question states, not only its basis.** Before the question list goes
+  out, check each claim it makes about the existing product — in its context, its reason and
+  each option (a cited file and line, what an existing screen does) — against the base version
+  the run works from. Fix or drop what does not hold, and rewrite an option whose meaning
+  changes with it. What the code cannot settle (data in an environment, someone's intent) is
+  marked unverified, not stated as fact. The report says how many claims were checked and how
+  many fixed. In one trial an option rested on something the similar existing screen did not do
+- **Check a proposal against the case that raised the question.** When a question comes from a
+  concrete case (a record, a frame, a failing example, a data point), apply the proposal to that
+  case with the data or code at hand before offering it, and write what was checked and the
+  result in the basis (e.g. "on the case behind the question: X → review; across the data: N rows
+  change"). If it cannot be checked, say so in the basis and do not mark the option as
+  recommended. If the check shows the proposal does not cover the case, change the proposal, not
+  the question. In one trial the owner accepted a proposal that, checked afterwards, changed
+  nothing — including the case that raised the question
 - **Displayed text the spec does not give is referenced, not written.** The outcome says
   what is visible (an error is shown, the list is empty, a toast appears) and points to
   where the text lives: "an error is shown (text: design file, element 3-a, error state)".
@@ -175,13 +273,34 @@ converting; it never decides answers (no invention). These rules keep the rounds
   that hand state to each other (a list and its detail, two tabs) into one pass, by that
   dependency rather than by page count. One question list for the spec, with ids that
   continue across passes, so a later pass does not re-ask an earlier one
+- **Read the spec pages the spec links to before asking.** A spec often points to another
+  team's page for a behavior it relies on (a search service's rules, the order of a shared
+  list). Before raising a question near such a link, read the linked page as a reference: if it
+  answers the question, do not ask; cite the page and heading as the basis, and make the proposal
+  agree with it. Ask nothing about the referenced page itself, and list it among the sources read.
+  Minutes, surveys and chat threads stay out even when linked: they record how a decision came
+  about, not the behavior. In one trial, some questions were already answered on a linked page,
+  and some proposals contradicted it
+- **Group the questions by the part of the screen they are about.** Within a screen, keep the
+  questions on one heading or element together, put the group with the most severe question first,
+  and number the questions in that order on the first round. Numbers that jump between topics
+  make an owner who answers one by one switch context at every question; ask a group in a row, and
+  name it before its first question. The most severe questions overall are named in the report's
+  summary instead. A later round's new question keeps its continuing id and joins its group
 - **Accept by default; ask only what must be asked** (below). Owners should spend their
   time on the decisions that need them, not on confirming the obvious one by one
+
+### Collecting the answers
+
 - **Override in bulk.** Let the owner reply with ranges — `OK: W1–W8` confirms, `W4: "…"`
   replaces one. A reply that matches neither form is not counted; ask again. In an
   interactive session, a form with the proposals pre-selected does the same job: one row
-  per question with "proposal" or "change" (free text only for change), questions from
-  one IR at a time, critical first
+  per question with "proposal" or "change" (free text only for change), or, where the
+  question offers options, those options with the proposal pre-selected and free text for
+  anything else; questions from one IR at a time, critical first. A note the owner adds to a choice is part of the answer
+  and wins over the option's description where they differ; words the note quotes (a label,
+  a message) are used verbatim and replace the proposed literal. If the note cannot be
+  followed, the question is reopened, not moved to the change's review
 - **Ask where the run is tracked.** Send the question list to the place that tracks this
   run (the issue that will also hold its approval; a comment on the spec document when
   nothing else tracks the run), take the answers there, and do not move the conversation
@@ -221,7 +340,11 @@ converting; it never decides answers (no invention). These rules keep the rounds
   two more fields are worth carrying from the start, because they are what gets lost when answers
   arrive in chat: `source` (where the decision was made: a message link, a comment, "spoken, by X
   on Y") and `applies_to` (the spec item and the IR places the answer changed, as the run names
-  them). A decision that answers no question (a revision of the spec that changes behavior, a scope
+  them). A third, `rating`, is set by the re-review from the answer, not asked of the answerer, so the
+  precision of the questions can be counted across rounds: `changed` (the answer moved the spec away
+  from the proposal), `confirmed` (the answer or an acceptance kept the proposal), `not-needed` (the
+  answer says it was already decided or does not matter) or `unanswered`; an unanswered question
+  gets an entry with only its id and `rating`. A decision that answers no question (a revision of the spec that changes behavior, a scope
   change, an agreement at a kickoff) goes in the same file under `decisions:` with its own ids
   (`D-1`, …) and the same fields, so one file lists everything decided about the spec, each with
   where it was decided and what it changed. A decision without a source is not a decision yet;
@@ -255,7 +378,7 @@ note tier below, which decides how a question is handled.
 | scope the owner has not decided: a use case or non-goal taken from material that only defers it ("next phase", "later"), or from the author's own reading; a non-goal that conflicts with a flow | "Does this spec build {X}?" with the questions that depend on the answer listed under it | critical, asked first |
 | `races` (same state, different actors, no declaration) | "In {state}, if {A} and {B} happen at almost the same time, which wins, and what does the user see?" | warning |
 | `pending` (TBD), undecided copy, unobservable outcome, unknown actor or surface | quote the passage and ask for the concrete value | warning |
-| candidate events missing from the universe, format limits | ask as a candidate | suggestion |
+| candidate events missing from the universe (only with evidence, below), format limits | ask as a candidate | suggestion |
 | `coverage` (transitions no spec flow walks), `--suggest-paths` | "Should this path be part of the spec's main use cases?" | suggestion |
 
 - **Ask scope first.** A scope question decides which other questions exist: when the owner drops
@@ -270,20 +393,33 @@ note tier below, which decides how a question is handled.
   ask once and list the cells. Do not raise the same point twice in a report. Path
   errors caused by an undefined cell are derived findings; fold them into that cell's
   question
-- **Reference both sides.** Give each question the spec location (heading or diagram
-  name) and the IR reference (`STATE × event`, `input × condition`, rule or scenario
-  id). The IR reference is the key for matching answers on re-review
+- **Reference both sides.** Give each question the spec location and the IR reference
+  (`STATE × event`, `input × condition`, rule or scenario id). The IR reference is the key for
+  matching answers on re-review. When the spec spans pages, the location names the page and the
+  heading inside it, with a link to the page ("Order list › Filters"), not an abbreviation such as
+  "01 ②" that only the converter can resolve; a contradiction names both places. In one trial
+  the owner could not find the passages a question compared without searching for them
 - **Say who decides.** Tag each question with who can answer it: the spec owner, the
   implementation team, or another team (a backend, a recommendation service). Only the owner's
   questions go to the owner; the rest are answered where they belong and recorded in the same
-  ledger. In one trial this moved a third of the questions off the owner's list
+  ledger. In one trial this moved a third of the questions off the owner's list. A fact about the
+  existing system splits the same way: what the user observes (how long until a new record shows up
+  on another screen) is the owner's, as an assumption with the code as its basis; how it is achieved
+  (a sync interval, a job) is the implementation team's
 - **Keep question ids stable.** An id never changes between rounds, and ids are unique across
   every IR of one spec or PRD. An assumption used by two IRs keeps one id and is declared in each
   IR that carries its marker, with the same question, proposal and basis (the assumptions check
   wants the declaration next to the marker); the question list shows it once, so the owner
-  reviews one decision, not one per IR
+  reviews one decision, not one per IR. `--prd` checks that the declarations agree (`prd-assumptions`)
 - **Don't duplicate the owner's own list.** If the spec already lists an item as an open
   decision, reference it and name the cell it fills instead of raising a new question
+- **Raise a candidate event only with evidence.** Cancel, timeout, network failure, no
+  permission, a double action and empty input fit almost any feature, so listing them by habit
+  buries the questions that matter. Raise one only when the spec, the design doc, the code or a
+  similar existing screen shows it can happen in this feature (there is a submit that can fail,
+  an external call, two people acting on the same thing, a branch in the code), and cite that
+  evidence. In one trial, reviewers said the question lists were full of trivial items; generic
+  candidates were among them
 
 ### Accept by default
 
@@ -294,7 +430,7 @@ rules, not from how confident the proposer feels:**
 | --- | --- | --- |
 | **Must ask** | contradictions in the spec; anything touching money, legal or compliance, personal data, or safety; a critical gap (undefined combination, dead end) whose proposal has no basis in the spec or in an existing feature | marked `TBD`; asked explicitly; blocks approval until answered |
 | **Assume** | everything else with a basis: text, format or empty/failed handling checked against the existing screen, behavior "the same as" a feature the spec names, races with an obvious winner, gaps the spec's own nearby rules settle, platform facts (the OS suspending the app wins over a tap; a result that arrives after the user left the screen is not shown) | the proposal is applied to the IR as a declared assumption (`ASSUMED(<id>)`, [usecase-ir.md](usecase-ir.md#assumptions-and-the-question-list)); listed for review |
-| **Note** | suggestions (candidate events the spec does not mention, scope questions) | in the report only |
+| **Note** | suggestions (candidate events the spec does not mention) | in the report only |
 
 At approval the owner sees two things: the answers to the must-ask questions, and the
 list of assumptions — question, applied answer, basis. Approving the IR accepts every
@@ -302,6 +438,15 @@ assumption on that list, and the approval record names them (`assumptions_accept
 [approval.md](approval.md#the-approval-record)), so "approved with these assumptions"
 is explicit in the file and in its history. The owner only writes something for the
 assumptions they disagree with.
+
+The report gives each tier its own section, in this order: the must-ask questions with their
+proposals; the assumptions as a compact list (question, applied answer, basis) with one line on
+how to override them; the notes in an appendix, one line each and without proposals. The
+summary carries the must-ask questions in full and only the counts of the others. Do not put the
+tiers in one table with the tier as a column: every row then reads as a decision to make, and in
+one trial reviewers reported the list as mostly trivial although most rows were assumptions and
+notes. A question answered `not-needed` on re-review says in one line what made it too small; the
+next round on the same spec does not raise that kind again unless a must-ask rule applies.
 
 In one trial, this would have cut 24 answers to about 8, plus one list to scan. The risk
 is that defaults get rubber-stamped; two things keep that in check: must-ask is decided
@@ -314,6 +459,65 @@ columns that show a plain `0`, "the same as a failed load of column X" when X ac
 fills failures with zero, and a half-width currency symbol where the table uses
 full-width. Each forced the approval to be redone, and each would have been caught in
 round one by the check above.
+
+### Scope of a proposal
+
+A short spec (a ticket, a bug report) rarely says how far a change reaches, so each proposal
+and each applied assumption needs a scope. In blind trials against human implementations,
+proposals missed it both ways: four reached past what the ticket named, three stopped short of
+it. The rule: **change everything the spec names, and nothing outside it.** What names it, from
+strongest to weakest — a weaker source decides only what the stronger ones leave open:
+
+1. The owner's answers
+2. What the owner wrote before work started: the title, the body, and the comments on the
+   ticket, in time order. A later statement widens an earlier one ("this one too", "while
+   we're at it"); only an explicit exclusion ("only X", "not Y") narrows. A list in the body is
+   a minimum, and agreeing to an order ("first", "for now") narrows nothing. The descriptions of
+   earlier changes made for the same ticket are read too: a follow-up one of them settles
+   ("fixed in a separate change", "released after X") is a decision, not a question
+3. The title's words. A component word (a table, a card, a row) means the whole component, not
+   the part that matches a modifier; when the code and tests call a component by that word, the
+   word reaches what they call by it. Look the name up the way the code, tests, fakes and
+   displayed text may call the component, not only verbatim: its parts (the modifier and the
+   component word apart), the name with a word between them (a state, as in "active card"),
+   and the component's name in code. A name with a state word in it identifies the component;
+   it does not narrow the change to that state (in one trial, a state word in the name led to
+   a one-state option that stopped the run, and the person changed the component in every
+   state). Reading the reach is a question only when the readings change different components
+   or screens: a single component drawn the same in every state is settled here, and narrowing
+   it to one state is an option that adds a branch the component does not have
+4. When the title names no surface, the surfaces the body and its screenshots show
+5. In a review task that states the form to reach ("only Y may do X", in the done condition or
+   in parentheses), only the places that break the form. The others become options of a
+   question, one of them "add nothing outside the named scope"
+
+Some things neither widen nor narrow it, and none of them is the surer side below: the stated
+purpose and the added scope of an earlier change on the same ticket (a field "added to show the
+count" does not narrow "who"), a recommendation about where the work goes, the means the ticket
+suggests, similar existing screens (including one showing the same fact from the other side),
+and how widely a component is used. Another screen that shows the same fact is out of scope
+while it keeps showing correct facts under the current definition. If the change would leave it
+empty, failing, or contradicting the rest of its page, it is in scope, and its fix ships before
+the change that breaks it. A fact the ticket asks for that an earlier change did not add, but the
+screen can build from data it already reads, is frontend work, not a new backend contract.
+
+An answer reaches what it names. "Remove X" does not take X's neighbors with it (the empty
+state shown beside X, say); where removing X would leave nothing on screen, the existing display
+stays. Guidance or a control added for a reason (the spec says the user sees it and realizes
+they must act) shows only in the states where that reason holds; showing it elsewhere is an
+option, not the assumption.
+
+When the whole of what the ticket names needs backend work, but a narrower source the product
+already reads gives a correct part of it (no wrong rows, only missing ones), ask whether to ship
+that part first. It is must-ask, since only the owner can accept the gap, and the question names
+what will be missing. The proposal is to ship the part; the rest stays as follow-up work.
+A question whose answer cannot turn into code yet (it waits on that backend work) says so.
+
+When the sources leave the reach unclear, the applied assumption takes the surer scope and the
+other is always an option. With no named extension, the surer scope is what sits in the same
+component and is changed through the same control; the rest of the page is an option. If the
+other option changes what the product shows today, the question is must-ask. Nothing inside
+the named scope is trimmed for being small.
 
 ## Editable by diff
 
@@ -329,8 +533,9 @@ ones are appended to their list, so the diff shows only what changed
 
 This is what makes the loop sustainable operationally:
 
-- **A behavior change travels as an IR diff in the same PR as the feature change.**
-  This is the only mechanism that keeps spec and tests from drifting apart.
+- **A behavior change travels as an IR diff, approved and merged before the feature
+  change** ([approval.md](approval.md#review-and-merge)); the feature change and its tests
+  cite that IR. This is the only mechanism that keeps spec and tests from drifting apart.
 - If full regeneration were the only tool, every small change would put the entire
   approved IR back under review, and the practice would not survive.
 - The flow is one-directional and always starts from the spec. **If rewriting the IR
@@ -363,6 +568,10 @@ What remains in a target IR are only the decisions that can be made nowhere else
 which scenarios to include (all of them for integration tests, `critical: true` only
 for E2E), priority, environment. Because behavior lives in one place, a spec change
 has exactly one place to fix.
+
+The [test plan](test-plan.md) is the target IR of the test layers. The layer the method gives
+each node is derived, so the plan holds only what the method leaves open (priority, environment,
+manual cases, left-out layers, impact), checked by `--plan` against the IR.
 
 The [generation decision record](generation.md#generation-decision-records) is the
 target IR for generated implementation code — same contract: selections, references,

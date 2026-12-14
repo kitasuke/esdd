@@ -13,12 +13,12 @@ The routing is part of the method, not a per-project choice:
 
 | Layer | Source in the IR | Scope | Backend | Role |
 | --- | --- | --- | --- | --- |
-| **Unit** | `rules` case tables | every rule case | none (pure functions) | rules are extracted into pure functions; the function and its tests come from the same case table, so unit tests are **Green from birth** (a Red here is a generator bug) |
-| **Backend** | race winners, server-side decisions (filtering by permission or region, first-to-arrive), mechanism scenarios | what the server decides | **real database** | the state is built directly with fixtures, so windows an E2E test cannot reach become testable. Races go here and to integration as two nodes ([trace.md](trace.md#a-race-is-two-nodes--the-winner-at-backend-the-losers-view-at-integration)) |
+| **Unit** | `rules` case tables, except server-kept rules | every rule case of a rule without a kind, or of kind `limit` / `order` | none (pure functions) | rules are extracted into pure functions; the function and its tests come from the same case table, so unit tests are **Green from birth** (a Red here is a generator bug) |
+| **Backend** | race winners, server-side decisions (filtering by permission or region, first-to-arrive), mechanism scenarios, the cases of server-kept rules (kind `never` / `eventually` / `unique` / `permission`) | what the server decides | **real database** | the state is built directly with fixtures, so windows an E2E test cannot reach become testable. Races go here and to integration as two nodes ([trace.md](trace.md#a-race-is-two-nodes--the-winner-at-backend-the-losers-view-at-integration)). A server-kept rule's cases are rows of a table-driven backend test; they can be Red, since the server, not a function generated from the same table, keeps the promise ([usecase-ir.md](usecase-ir.md#rule-kinds)) |
 | **Integration** | **all** `scenarios` | full scenario set | **fake server** (deterministic) | the main body of coverage and the acceptance-first layer below. Givens are registered on the fake; side effects are verified by asserting the recorded API calls (and their absence, as a negative oracle) |
 | **E2E** | only scenarios marked `critical: true` | the few must-not-break paths | real environment | **drift detector**: it runs against the real system, so a Red means the spec and reality diverged — a human adjudicates which side is right |
 
-Two consequences worth stating explicitly:
+Three consequences worth stating explicitly:
 
 - **Coverage lives in Integration, not E2E.** E2E stays small (critical paths only)
   because its job is detection against reality, not breadth. Breadth belongs to the
@@ -43,8 +43,8 @@ platform has no tests at that layer. The method does not count the gap as covere
 
 On the web, integration means one thing (the page against a fake server). A mobile app
 with an on-device state machine splits it into layers, and a case belongs to the one
-that can actually observe its outcome. Decide the layer in the test plan, not while
-generating:
+that can actually observe its outcome. Decide the layer in the [test plan](test-plan.md),
+not while generating:
 
 | Layer | Drives | Fits |
 | --- | --- | --- |
@@ -85,7 +85,7 @@ say what the screen's elements and copy are. Neither says which test operation a
 is. Without that, every generation run interprets the prose again, and two runs can
 interpret it differently. Two artifacts close that gap:
 
-- **Step definitions** (`<usecase>.steps.yaml`, reviewed with the IR and the bindings) — the
+- **Step definitions** (`<usecase>.steps.yaml`, reviewed against the IR, with the bindings and the tests) — the
   step vocabulary. Every phrase a test has to set up, perform or check maps to a driver
   or harness call: start states to fixtures, `given` texts to the state they describe,
   events to a screen method (or a fixture for `actor: system`), and outcome texts to an
@@ -133,7 +133,7 @@ events:   # event → a screen method, or a fixture for actor: system
 outcomes: # outcome text → assertion (+ negation, args), or why it cannot be asserted yet
   'the order status shows "Packed"': { expect: expectStatus, not: expectStatusNot, args: [status_packed] }
   "no cancellation fee is charged (RULE-001)": { unresolved: "nothing shows the fee charged" }
-rules:    # rule → the pure function and one entry per IR case, in IR order
+rules:    # rule → the pure function and one entry per IR case, in IR order (server-kept rules need none)
   RULE-001:
     function: { name: cancellationTerms, from: ./cancellation-terms.ts }
     cases: [{ args: [PLACED], returns: { kind: free, feeCents: 0 } }, …]
@@ -144,7 +144,7 @@ With the target IR passed alongside, the check covers the full population the IR
 | check | level | what it enforces |
 | --- | --- | --- |
 | steps-schema | error | the target id; known sections only; a state names its fixture; a given names a state or a fixture; an event a screen method or a fixture (exactly one); an outcome an assertion or a non-empty `unresolved` reason; a rule its function and a case list |
-| steps-coverage | error | every IR event, every scenario given, every outcome (states mode: transition and race outcomes; form mode: scenario `then` items) and every rule has a definition; the initial state and every race state have a fixture; a rule has exactly as many cases as the IR; a given's state exists. A definition naming something the IR does not have is also an error — editing an outcome's text in the IR shows up as one missing and one stale entry |
+| steps-coverage | error | every IR event, every scenario given, every outcome (states mode: transition and race outcomes; form mode: scenario `then` items) and every rule except a server-kept one has a definition; the initial state and every race state have a fixture; a rule has exactly as many cases as the IR; a given's state exists. A definition naming something the IR does not have is also an error — editing an outcome's text in the IR shows up as one missing and one stale entry |
 | steps-usecase | error | the target does not match the IR, or the IR is not among the inputs |
 | steps-unresolved | warn | an outcome that cannot be asserted yet — it is on the question list |
 | steps-given-state | warn | a given describes a state other than the initial one, while every path starts there |
@@ -153,7 +153,8 @@ With the target IR passed alongside, the check covers the full population the IR
 
 | IR element | Unit | Integration (every scenario) | E2E (`critical: true` only) |
 | --- | --- | --- | --- |
-| `rules[].cases` | one table-driven test per rule, one row per case in IR order | — (shows through scenario outcomes) | — |
+| `rules[].cases` | one table-driven test per rule, one row per case in IR order; a server-kept rule's table is a backend test instead | — (shows through scenario outcomes) | — |
+| `rules[].property` (a rule with a `kind`) | a property-based test next to the table: inputs generated outside the cases (both sides of each bound, values the table does not list, repeats and reorders), asserting the property sentence rather than a case's expected value. For a server-kept rule it is a backend test that generates sequences of operations against the real database and checks the property once they settle | — | — |
 | `scenarios[].given` | — | the fake's state, set before the page opens | data created through the real system's seed or API |
 | `scenarios[].path` | — | one driver call per event, in path order, by the event's `actor` | the same, through the same driver |
 | the transition `to` of each step | — | the fake's response for the event's operation | — (the real system decides) |
@@ -171,10 +172,19 @@ question list.
 
 - **Name**: every test carries `<usecase>__<node>` ([trace.md](trace.md#tags--put-usecase__node-in-the-test-name)):
   one test per scenario (`SC-001`), one row per rule case (`RULE-001-c1`). Do not merge
-  scenarios to share setup; share it through fixtures instead
+  scenarios to share setup; share it through fixtures instead. When the IR is not in the
+  repository once the change merges, the tag goes in a tag map instead of the name
+  ([trace.md](trace.md#tags-for-an-ir-that-is-not-committed--a-tag-map---tag-map))
 - **Header**: every generated file starts with the IR path, the `source.version` it was
   approved at, the nodes it covers, and the no-invention line. A header whose version
-  differs from the approved IR shows in review that the file is stale
+  differs from the approved IR shows in review that the file is stale. The path must exist
+  after the change merges: never point at a draft IR in an uncommitted working directory. When
+  no IR is committed, a test points at the committed scenario file it follows, and the scenario
+  file says that no IR is committed and that it is the source. Check it mechanically in the run's
+  own checks (the checker does not read test files) — resolve every header path against the
+  commit and fail on draft paths or files that are not there.
+  Examples in the docs count: in one repository the only example of a code header pointed at
+  the draft directory, and a dozen committed files did the same
 - **Test bodies use IR vocabulary only**: they call the
   [semantic driver](#semantic-driver-vocabulary-isolation) with event names and bindings
   literal keys. Locators, copy, routes and widget quirks live in the adapter, which reads
@@ -230,7 +240,25 @@ the slots are one possible shape, not something the checker enforces.
   ([pattern registry](#pattern-registry-select--instantiate))
 - **Vocabulary from the bindings only**: element names, copy and API operations
 - **A rule is implemented once**: as the pure function its unit tests import. The
-  component calls that function and does not reimplement the rule
+  component calls that function and does not reimplement the rule. A server-kept rule
+  ([usecase-ir.md](usecase-ir.md#rule-kinds)) is implemented by the server alone; the client
+  shows the server's answer and holds no copy of the check. Since every decision is a rule
+  ([usecase-ir.md](usecase-ir.md#scenarios--rules)), a component holds no branch that decides a
+  value; a branch left there needs a recorded reason (rendering one of two parts, for example)
+- **Sweep what the change alters**: after writing, walk the IR's `existing` list against the
+  diff ([usecase-ir.md](usecase-ir.md#existing--the-contracts-a-change-touches)), so no name,
+  comment, test title or count keeps its old meaning
+- **Every value sent has a server entry**: each variable or input field the diff sends needs an
+  entry in the IR's `server` list ([usecase-ir.md](usecase-ir.md#server--the-checks-behind-what-a-change-sends));
+  the run's own checks read the sends from the diff and fail on one with no entry (the checker
+  does not read the diff)
+- **A branch for a shape the real backend never sends still guards it.** When an effect fills
+  in a value that depends on another value the screen added (a filter that needs a selected
+  scope), it returns early while that value is missing, and that early return is a branch the
+  change added, broken like the others. Do not leave it out because the backend returns nothing
+  in that state: fakes and generated mocks do return something, so the frozen suite fails, and
+  the same overwrite happens in production once the response changes (in one trial the
+  generator left the guard out for exactly that reason, and five frozen tests failed)
 - **No behavior the IR lacks**: no handler for an `impossible` cell, no user-visible state
   the IR does not name. A value the IR leaves open, such as an amount, goes on the
   question list rather than into a constant
@@ -254,6 +282,12 @@ so regenerate per node. Tests for unchanged nodes keep their code, changed nodes
 regenerated, and tests for removed nodes are deleted. A leftover tag fails `trace-tag`.
 Do not hand-edit a generated test body; change the IR, or the adapter for implementation
 vocabulary.
+
+On a screen that already exists, a case the screen handles but no test covers gets a test only
+when this change runs through it (it uses a constant, function or component the change
+alters); otherwise it is listed as handled without a test. A table whose completeness the type
+checker already enforces is not checked again through the screen. Where a nearby test exists,
+add the expectation to it rather than writing a new one.
 
 ## Test data, side effects, and tests ahead of the implementation
 
@@ -354,7 +388,8 @@ reviewed and merged. The bar:
   field, a query that would run once per row), design decisions the spec does not make
   (where a new column goes, how a preview is labeled), and spec questions the scaffold
   raised. Each decision the scaffold had to make that the IR does not state is listed;
-  those are questions, not answers
+  those are questions, not answers. The report is a record, not a gate
+  ([runs.md](runs.md#running-a-generation--what-waits-for-what))
 - **Separate from the test change**: a patch or a branch of its own, never committed
   with the tests, so the tests can merge before the implementation is decided
 
@@ -476,6 +511,9 @@ Do not run acceptance-first for a feature that already exists. Use blind-generat
 there as a conformance probe — a list of the places where the implementation decided
 something the spec does not — and generate the real tests by lowering against the
 implementation's vocabulary.
+
+Which steps of a run wait for which, and how the generator is measured, are in
+[runs.md](runs.md).
 
 ## Semantic driver (vocabulary isolation)
 
@@ -601,7 +639,24 @@ instantiate(bindings vocabulary)**:
    registry's `selects_on` is the only basis for selection)
 2. Read the pattern's **exemplar (a real file)** and follow its structure, error
    handling, and placement. When the spec names an existing screen to match, that
-   screen overrides the registry's exemplar
+   screen overrides the registry's exemplar. To copy where something is placed, follow an
+   existing feature whose slot holds the same content (a heading with only an id and one
+   with a name and an id are different shapes). Having to overlap or squeeze existing
+   content to fit the copy is the sign that the exemplar does not fit. Copying a container
+   (a menu of actions) copies the criterion behind it, not only its form: read why the
+   exemplar put some actions in and left others out (how often they are used, whether they
+   can be undone, whether they move the item on or end it), sort this component's actions by
+   that criterion one by one, and copy the order, the colors (a destructive color for ending
+   actions) and the separators too. An action the criterion does not cover stays where it is.
+   When the criterion cannot be read, put in only the kinds of action the exemplar puts in (in
+   one trial, a menu meant for rare actions that cannot be undone was copied with an action
+   that moves the item on, in the same color; the person put in only the ending action).
+   Name things the way the app does: a field and its choices by the value (a state's noun),
+   an action by what it does, phrased like the app's other menus and buttons ("mark as done",
+   not "done"). A component turned into another kind keeps none of its old names unchecked
+   (a select turned into a menu kept the select's label and items). When a copied function
+   would differ only in a value (a key, a message), do not copy it: make the value a parameter
+   and call the one function from both places
 3. Materialize the vocabulary from the bindings / IR literals (the no-invention rule)
 4. When you meet a shape with no matching pattern, **extend the registry first**,
    then generate
@@ -705,14 +760,64 @@ happened. Guard against it while writing and after running:
   message or a displayed value into a fake, check which field the implementation
   actually displays. A value in the wrong field fails a correct implementation, or
   passes a wrong one
+- **Type fakes against the generated API types.** A fake's data is checked against the generated
+  response types (a declared type or `satisfies`, never a cast), so a field the server does not
+  return fails the typecheck instead of a test passing on it. Fakes do not repeat the server's
+  input checks; the IR's `server` list carries them
 - **Count a Green only after a negative control.** Break the expectation or change the
   fake's response, and confirm the test fails once. Report Greens without one as
-  "Green (no negative control yet)"
+  "Green (no negative control yet)". A mutation that only adds a branch aimed at the test's
+  own value (if the input is exactly the fixture's, do something else) proves nothing and does
+  not count; break the behavior the test claims, the way a real defect would
+- **Break each branch the change added, once.** One mutation per added branch (usually two or
+  three), never existing branches. It counts as caught only when the test that names the
+  branch fails on a mismatched expectation; a timeout is rerun, not counted. A mutation that
+  survives means no test checks that branch: fix the test (or send a frozen suite back to its
+  author) and rerun that mutation. A surviving mutation is never evidence that the branch is dead: do not
+  delete it. A branch whose difference the suite cannot observe (a library's contract, such as a
+  callback that must emit a value before it completes; a log level; state no screen shows) gets a
+  unit test of that difference, or stays with the reason written in the verification section.
+  Delete it only when reading the base and the change shows that no path changes what is
+  returned, called or shown, and record that reason. The verification section lists each broken branch and the
+  test that caught it. Run the mutations one after another in one throwaway working copy with
+  one development server: break, let the server reload, run the tests that name the branch on
+  one worker, restore. A working copy, an install and a server per mutation, side by side,
+  starve each other (in one trial, three to five in parallel all missed the server's start-up
+  timeout). Never commit a mutation; edit the working tree and restore it, so the copy's commit
+  hooks cannot change the result (a mutation committed and reverted in a copy without hooks once
+  made the first check void). A mutation of something the server reads only at start-up
+  (configuration, environment, middleware, the fake server's setup) restarts the server, and a
+  mutation that survived is rerun once after a restart before it counts. Before breaking anything,
+  run the tests the change added or changed, by name, three times with no retries: it rules out a
+  flaky test before a mutation is blamed on it, and stands in for a separate flakiness check.
+  Repeating whole files reruns tests the change did not touch
 - **Inverting an assertion is not always a control.** An absence check ("the notice is
   hidden") passes at once, before an action's response has rendered, so turning a presence
   check into an absence check can stay Green against a working implementation. Withhold the
   fixture instead (for a race, the fake's rejection of the loser), and generate absence
   outcomes after a presence assertion that waits for the response
+- **Wait for the state the test relies on, and check pages by their content.** Before going
+  back or leaving a page, wait until every value the screen fills in after loading is on
+  screen (a field selected from it, a list filtered by it). Leaving earlier passes a broken
+  history: a fill-in that wrongly adds a history entry has not run yet, so going back still
+  works (in one trial, that mutation passed a frozen suite). A page a test opens, returns to or moves to is checked by content
+  that appears only after its data loads (a cell in a row), not by its heading or address: a
+  heading shows in the loading placeholder too (in one trial, a test checked the page it went
+  back to by heading and address, and passed on the placeholder)
+- **Align the fake with the server only where a test needs it.** A shim that makes the fake's
+  response look like the server's (dropping or changing a field per test) goes on the tests that
+  need it, not on the whole suite. Keep one test that opens the screen on the fake's own shape,
+  where it differs from the server's, and checks that the added behavior still holds there. The
+  implementation has a branch for that shape; with every test shimmed, no test reaches it and
+  breaking it passes (in one trial the author shimmed all eight tests, and the branch that
+  guarded the unshimmed shape survived its mutation)
+- **Test which value wins from a start nothing else rewrites.** A test of precedence (the
+  address's value over the remembered one, the remembered one over the default) opens a state
+  where the fill-in under test runs and no other fill-in or normalization (of a date, a month, a
+  page) rebuilds the value it picked. A fully specified address fills nothing, so it never
+  reaches the decision, and one that another fill-in rebuilds ends at the same value whichever
+  side won: either way, breaking the precedence passes. Write one test per path that fills the
+  value (only the month missing; a month with no date to fill)
 - **A Green against a stand-in is not a Green against the real system.** A test that
   passed against a scaffold or a simulated backend has verified the test, not
   the product; report which target each layer ran against
@@ -761,6 +866,12 @@ run metadata. Runs in CI keep their evidence in the CI's own artifacts.
   than a placeholder screen, and a dialog crop shows the intended dialog, not one
   underneath it. The summary states which target each layer ran against (scaffold,
   implementation, shared environment)
+- **Evidence reaches the reviewer.** Images the reviewer of the change cannot open are not
+  evidence for it: put them where the change is reviewed, or say in the first lines of its
+  description that they could not be attached. A rule that relies on the reviewer seeing a
+  screenshot (accepting an answer because its effect is visible) does not apply when it did
+  not arrive. An image uploaded to a code host can stay reachable by its address after it is
+  deleted, so upload nothing sensitive
 
 ### Promotion and evidence
 
@@ -783,6 +894,11 @@ evidence page is the lasting record that the behavior was verified at generation
   why in the scenario; send spec drift to a human like any other drift
 - Unit tests immediately after generation are expected Green (the function and the
   test come from the same case table). Red there means a generator bug
+- A property-based test is the exception: its inputs do not come from the case table,
+  so it can be Red at birth. The counterexample is either a bug in the function or an
+  input the table never decided; either way it goes on the question list with the
+  counterexample, and becomes a case once the owner answers. Do not shrink the generated
+  inputs back to the table to make it pass
 - Under co-generation (implementation and tests generated from the same contract)
   the two agree constructively, so the safety net moves to contract review
   (bindings + generation decision records). co-generation without contract review is

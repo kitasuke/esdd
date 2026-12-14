@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
-import { checkApproved, escalatePending } from "./approval.ts";
+import { checkApproved, checkBinding, escalatePending } from "./approval.ts";
+import { parse as parseYaml } from "yaml";
 import { runChecks } from "./checks.ts";
 import { parseIR } from "./parse.ts";
 import type { Finding, Model } from "./types.ts";
@@ -132,5 +133,53 @@ describe("escalatePending", () => {
     const after: Finding[] = escalatePending([...before, { level: "warn", check: "races", message: "other" }]);
     expect(after.filter((f) => f.check === "pending").every((f) => f.level === "error")).toBe(true);
     expect(after.find((f) => f.check === "races")?.level).toBe("warn");
+  });
+});
+
+describe("checkBinding", () => {
+  const FROZEN_SOURCE = `
+  spec: "https://example.com/spec"
+  version: "2026-10-19T00:00:00.000Z"
+  sources:
+    - { spec: "https://example.com/design", version: "d1", label: design }`;
+  const WRITTEN_SOURCE = `
+  spec: "https://example.com/spec"
+  version: "2026-10-20T09:00:00.000Z"
+  sources:
+    - { spec: "https://example.com/design", version: "d2", label: design }
+  approval:
+    approved_by: "spec owner"
+    approved_at: "2026-10-21"
+    record: "https://example.com/issues/1#comment-abc"`;
+  const binding = (approved: string, frozen: string) =>
+    checkBinding(parseYaml(approved), parseYaml(frozen), "frozen.yaml").map((f) => `${f.check}: ${f.message}`);
+
+  it("accepts an approved IR that differs from the frozen draft only in the source versions and the approval record", () => {
+    expect(binding(irWith(WRITTEN_SOURCE), irWith(FROZEN_SOURCE))).toEqual([]);
+  });
+
+  it("ignores formatting, since both sides are compared parsed", () => {
+    const reflowed = irWith(FROZEN_SOURCE).replace("- { id: go, actor: operator }", "- id: go\n    actor: operator");
+    expect(binding(irWith(WRITTEN_SOURCE), reflowed)).toEqual([]);
+  });
+
+  it("rejects a changed value and names where it differs", () => {
+    expect(binding(irWith(WRITTEN_SOURCE, "C is shown"), irWith(FROZEN_SOURCE))).toEqual([
+      "approval-binding: differs from the frozen draft frozen.yaml at transitions[0].outcome[0]: only the versions in source and source.approval may change after approval",
+    ]);
+  });
+
+  it("rejects a changed source other than its version", () => {
+    const moved = WRITTEN_SOURCE.replace("https://example.com/design", "https://example.com/other");
+    expect(binding(irWith(moved), irWith(FROZEN_SOURCE))).toEqual([
+      "approval-binding: differs from the frozen draft frozen.yaml at source.sources[0].spec: only the versions in source and source.approval may change after approval",
+    ]);
+  });
+
+  it("rejects a reordered list", () => {
+    const twoStates = (ir: string) => ir.replace("  - { id: A }\n  - { id: B, terminal: true }", "  - { id: B, terminal: true }\n  - { id: A }");
+    expect(binding(twoStates(irWith(WRITTEN_SOURCE)), irWith(FROZEN_SOURCE))).toEqual([
+      "approval-binding: differs from the frozen draft frozen.yaml at states[0].id: only the versions in source and source.approval may change after approval",
+    ]);
   });
 });

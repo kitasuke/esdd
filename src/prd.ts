@@ -9,7 +9,9 @@ import { parse as parseYaml } from "yaml";
 import type { DigestLabels } from "./digest.ts";
 import {
   checkRaceDeclarations,
+  conditionLabel,
   findPendingMarker,
+  inputLabel,
   runChecks,
   trappedStates,
   uncoveredInputCells,
@@ -17,7 +19,9 @@ import {
   undeclaredRaces,
   unreachableStates,
 } from "./checks.ts";
-import { nonEmptyString, outcomeTexts, pendingMarkerIds, RACE_WINNER_FIRST } from "./text.ts";
+import { config } from "./config.ts";
+import { type DesignDoc, labels as designLabels } from "./design.ts";
+import { nonEmptyString, outcomeTexts, pendingMarkerIds, pendingMarkerParts, RACE_WINNER_FIRST } from "./text.ts";
 import { type Cell, type EventDef, type Finding, type Model, type OutcomeItem, type RaceDef, cellKey } from "./types.ts";
 
 const PRD_ID = /^PRD-[A-Z0-9-]+$/;
@@ -52,6 +56,11 @@ export interface PrdFrame {
   non_goals: string[];
   /** IR files, relative to the frame file */
   usecases: string[];
+  /**
+   * The design docs that belong to this PRD (docs/pdd.md). A review finds them here, and the check
+   * compares them with the design docs the IRs list in source.sources
+   */
+  design_docs?: PrdDesignDoc[];
   /** Free sections a profile places by id (rollout, UI, …). Markdown */
   sections?: Record<string, string>;
   /**
@@ -61,7 +70,18 @@ export interface PrdFrame {
   questions?: PrdQuestion[];
 }
 
+export interface PrdDesignDoc {
+  /** Link to the design doc, written exactly as the IRs write it in source.sources */
+  spec: string;
+  /** Its name in the rendered PRD (the link when omitted) */
+  label?: string;
+}
+
+const SEVERITIES = ["critical", "warning", "suggestion"] as const;
+
 export interface PrdQuestion {
+  /** The question's id on the round's question list (Q1, W3, …), shown with it and kept between rounds */
+  id?: string;
   question: string;
   /** The answer the author proposes, when there is a basis for one */
   proposal?: string;
@@ -70,6 +90,11 @@ export interface PrdQuestion {
    * exist, so the open questions list it first (docs/pipeline.md, "Ask scope first")
    */
   scope?: boolean;
+  /**
+   * Its severity (docs/pipeline.md, "Questions and severity"). A critical question is listed right
+   * after the scope questions, before the frame's open fields
+   */
+  severity?: (typeof SEVERITIES)[number];
 }
 
 export interface ParsePrdResult {
@@ -117,6 +142,19 @@ export function parsePrd(source: string): ParsePrdResult {
   }
   if (!asStrings(f["non_goals"])) err("non_goals is required (write [] when nothing is left out on purpose)");
   if (!asStrings(f["usecases"]) || f["usecases"].length === 0) err("usecases must list at least one IR file");
+  const designDocs = f["design_docs"];
+  if (designDocs !== undefined) {
+    if (!Array.isArray(designDocs)) err("design_docs must be a list of { spec, label? }");
+    else {
+      const seen = new Set<string>();
+      designDocs.forEach((d, i) => {
+        if (!nonEmptyString(d?.spec)) err(`design_docs[${i}]: spec (a link to the design doc) is required`);
+        else if (seen.has(d.spec)) err(`design_docs[${i}]: ${d.spec} is listed twice`);
+        else seen.add(d.spec);
+        if (d?.label !== undefined && !nonEmptyString(d.label)) err(`design_docs[${i}]: label must be text`);
+      });
+    }
+  }
   const sections = f["sections"];
   if (sections !== undefined && (typeof sections !== "object" || sections === null || Array.isArray(sections))) {
     err("sections must be a map of section id to Markdown");
@@ -128,6 +166,8 @@ export function parsePrd(source: string): ParsePrdResult {
       if (!nonEmptyString(q?.question)) err(`questions[${i}]: question is required`);
       if (q?.proposal !== undefined && !nonEmptyString(q.proposal)) err(`questions[${i}]: proposal must be text`);
       if (q?.scope !== undefined && typeof q.scope !== "boolean") err(`questions[${i}]: scope must be true or false`);
+      if (q?.id !== undefined && !nonEmptyString(q.id)) err(`questions[${i}]: id must be text`);
+      if (q?.severity !== undefined && !SEVERITIES.includes(q.severity)) err(`questions[${i}]: severity must be one of ${SEVERITIES.join(" / ")}`);
     });
   }
   if (findings.length > 0) return { findings };
@@ -148,6 +188,7 @@ export function framePending(frame: PrdFrame): FramePending[] {
   const texts: Omit<FramePending, "marker">[] = [
     { at: "summary", section: "summary", text: frame.summary },
     ...frame.problem.map((text, i) => ({ at: `problem[${i}]`, section: "problem", text })),
+    ...frame.users.map((u) => ({ at: `users[${u.id}].description`, section: "users", text: u.description })),
     ...frame.goals.flatMap((g) =>
       (
         [
@@ -157,6 +198,7 @@ export function framePending(frame: PrdFrame): FramePending[] {
         ] as const
       ).map(([field, text, column]) => ({ at: `goals[${g.id}].${field}`, section: "goals", goal: { id: g.id, statement: g.statement, column }, text })),
     ),
+    ...frame.non_goals.map((text, i) => ({ at: `non_goals[${i}]`, section: "non_goals", text })),
     ...Object.entries(frame.sections ?? {}).map(([k, v]) => ({ at: `sections.${k}`, section: k, text: String(v) })),
   ];
   return texts.flatMap((t) => {
@@ -166,7 +208,13 @@ export function framePending(frame: PrdFrame): FramePending[] {
 }
 
 /** Checks that need the frame and its IRs together */
-export function checkPrd(frame: PrdFrame, models: Model[]): Finding[] {
+/** A design doc of the PRD that could be read (a local file), parsed for its open points */
+export interface LinkedDesignDoc {
+  spec: string;
+  doc: DesignDoc;
+}
+
+export function checkPrd(frame: PrdFrame, models: Model[], designDocs: LinkedDesignDoc[] = []): Finding[] {
   const findings: Finding[] = [];
   const warn = (check: string, message: string) => findings.push({ level: "warn", check, message });
 
@@ -175,7 +223,21 @@ export function checkPrd(frame: PrdFrame, models: Model[]): Finding[] {
   }
 
   for (const q of frame.questions ?? []) {
-    warn("prd-questions", `an open question remains: ${q.question}. Ask the PRD owner`);
+    warn("prd-questions", `an open question remains: ${q.id ? `${q.id}: ` : ""}${q.question}. Ask the PRD owner`);
+    // each question carries one proposed answer the owner can accept as is (docs/pipeline.md "Questions and severity")
+    if (!nonEmptyString(q.proposal)) warn("prd-questions", `${q.id ?? q.question}: no proposal. Give the owner an answer to accept or change`);
+  }
+
+  findings.push(...checkDesignDocs(frame, models));
+  findings.push(...checkSharedAssumptions(models));
+  findings.push(...checkOpenPointIds(frame, designDocs));
+
+  // a user who acts in no usecase: either an event is missing or the user is not one (docs/prd.md, step 4)
+  const actors = new Set(models.flatMap((m) => [...m.events.values()].map((e) => e.actor)));
+  if (models.some((m) => m.hasStateMachine)) {
+    for (const u of frame.users) {
+      if (!actors.has(u.id)) warn("prd-actors", `users: ${u.id} acts in no usecase. Add what they do, or remove them`);
+    }
   }
 
   const users = new Set(frame.users.map((u) => u.id));
@@ -189,6 +251,105 @@ export function checkPrd(frame: PrdFrame, models: Model[]): Finding[] {
       if (!users.has(ev.actor)) {
         warn("prd-actors", `${model.ir.usecase}: the actor "${ev.actor}" of event ${ev.id} is not among users. Say who it is`);
       }
+    }
+  }
+  return findings;
+}
+
+/**
+ * An assumption used by two IRs keeps one id and is declared the same in each: one decision for the owner,
+ * not one per IR (docs/pipeline.md, "Keep question ids stable")
+ */
+function checkSharedAssumptions(models: Model[]): Finding[] {
+  const findings: Finding[] = [];
+  const first = new Map<string, { usecase: string; question: string; proposal: string; basis: string }>();
+  for (const m of models) {
+    for (const a of m.ir.assumptions ?? []) {
+      const seen = first.get(a.id);
+      if (!seen) {
+        first.set(a.id, { usecase: m.ir.usecase, question: a.question, proposal: a.proposal, basis: a.basis });
+        continue;
+      }
+      const differs = (["question", "proposal", "basis"] as const).filter((k) => seen[k] !== a[k]);
+      if (differs.length > 0) {
+        findings.push({
+          level: "error",
+          check: "prd-assumptions",
+          message: `${a.id} is declared differently in ${seen.usecase} and ${m.ir.usecase} (${differs.join(", ")}). One id is one decision: declare it the same in each IR`,
+        });
+      }
+    }
+  }
+  return findings;
+}
+
+/**
+ * Open point ids across the PRD's design docs: one id names one point, so two docs do not define the same
+ * id; and an open point the implementation team decides stays in its design doc, out of the frame's
+ * questions (docs/pdd.md "Writing a design doc", steps 5 and 6)
+ */
+function checkOpenPointIds(frame: PrdFrame, docs: LinkedDesignDoc[]): Finding[] {
+  const findings: Finding[] = [];
+  const definedIn = new Map<string, string>();
+  const questionIds = new Set((frame.questions ?? []).map((q) => q.id).filter((id): id is string => !!id));
+  const implementation = designLabels().implementationDeciders.map((w) => w.toLowerCase());
+  for (const { spec, doc } of docs) {
+    for (const p of doc.openPoints?.points ?? []) {
+      if (!p.id) continue;
+      const other = definedIn.get(p.id);
+      if (other && other !== spec) {
+        findings.push({ level: "error", check: "prd-design-docs", message: `${p.id} is an open point in both ${other} and ${spec}. Ids are unique across the design docs of one PRD` });
+      }
+      definedIn.set(p.id, spec);
+      if (questionIds.has(p.id) && implementation.some((w) => p.decider.toLowerCase().includes(w))) {
+        findings.push({
+          level: "error",
+          check: "prd-design-docs",
+          message: `questions: ${p.id} is decided by the implementation team (${spec}), so it stays in the design doc's open points, not in the PRD`,
+        });
+      }
+    }
+  }
+  return findings;
+}
+
+/** Whether an IR's source.sources entry is a design doc: its label starts with a configured word */
+export function isDesignDocSource(label: string | undefined): boolean {
+  if (!label) return false;
+  const l = label.trim().toLowerCase();
+  return (config().designDocLabels ?? ["design doc"]).some((w) => l.startsWith(w.toLowerCase()));
+}
+
+/**
+ * The frame's design_docs against the design docs the IRs were converted from. A design doc an IR took
+ * something from but the PRD does not link is one a later review will not find; a design doc the PRD
+ * links but no IR took anything from is either not read yet or not a source of behavior
+ */
+function checkDesignDocs(frame: PrdFrame, models: Model[]): Finding[] {
+  const findings: Finding[] = [];
+  const listed = new Set((frame.design_docs ?? []).map((d) => d.spec));
+  const used = new Map<string, string[]>();
+  for (const model of models) {
+    for (const s of model.ir.source.sources ?? []) {
+      if (listed.has(s.spec) || isDesignDocSource(s.label)) used.set(s.spec, [...(used.get(s.spec) ?? []), model.ir.usecase]);
+    }
+  }
+  for (const [spec, usecases] of used) {
+    if (!listed.has(spec)) {
+      findings.push({
+        level: "warn",
+        check: "prd-design-docs",
+        message: `${usecases.join(", ")}: the design doc ${spec} is a source of the IR but not in design_docs. Link it from the PRD`,
+      });
+    }
+  }
+  for (const d of frame.design_docs ?? []) {
+    if (!used.has(d.spec)) {
+      findings.push({
+        level: "warn",
+        check: "prd-design-docs",
+        message: `design_docs: ${d.spec} is in no IR's source.sources. Read it into the IRs, or remove it if it states no behavior`,
+      });
     }
   }
   return findings;
@@ -221,6 +382,12 @@ export interface PrdProfile {
    * without a frame, `--questions`): actor id → the name the reader sees
    */
   actors: Record<string, string>;
+  /**
+   * A regular expression for the question ids a project gives critical questions (e.g. "^Q\\d" when
+   * ids start with Q for critical). A marker or frame question whose id matches is listed with the
+   * critical ones, right after the scope questions. Omitted, only `severity: critical` marks one
+   */
+  critical_ids?: string;
   /**
    * Sentence patterns (EARS style). Placeholders: {state} {event} {actor} {to} {a} {b} {winner} {reason}.
    * Outcomes are listed under the sentence, one per line
@@ -277,7 +444,17 @@ export interface PrdProfile {
   };
 }
 
-export const BUILT_IN_SECTIONS = ["summary", "problem", "users", "goals", "non_goals", "use_case_list", "use_cases", "open_questions"] as const;
+export const BUILT_IN_SECTIONS = [
+  "summary",
+  "problem",
+  "users",
+  "goals",
+  "non_goals",
+  "use_case_list",
+  "use_cases",
+  "design_docs",
+  "open_questions",
+] as const;
 
 export const DEFAULT_PROFILE: PrdProfile = {
   title: true,
@@ -290,6 +467,7 @@ export const DEFAULT_PROFILE: PrdProfile = {
     { id: "goals", heading: "Goals and metrics" },
     { id: "non_goals", heading: "Non-goals" },
     { id: "use_cases", heading: "Use cases and requirements" },
+    { id: "design_docs", heading: "Design docs" },
     { id: "open_questions", heading: "Open questions" },
   ],
   phrases: {
@@ -340,6 +518,7 @@ export function mergeProfile(override: unknown): PrdProfile {
     sections: Array.isArray(o.sections) ? o.sections : DEFAULT_PROFILE.sections,
     fold: Array.isArray(o.fold) ? o.fold : DEFAULT_PROFILE.fold,
     actors: o.actors && typeof o.actors === "object" ? { ...o.actors } : DEFAULT_PROFILE.actors,
+    ...(typeof o.critical_ids === "string" ? { critical_ids: o.critical_ids } : {}),
     phrases: { ...DEFAULT_PROFILE.phrases, ...(o.phrases ?? {}) },
     labels: { ...DEFAULT_PROFILE.labels, ...(o.labels ?? {}) },
     digest: o.digest && typeof o.digest === "object" ? { ...o.digest } : DEFAULT_PROFILE.digest,
@@ -349,12 +528,12 @@ export function mergeProfile(override: unknown): PrdProfile {
 /** Sections the profile requires that the frame does not provide, and frame sections the profile does not place */
 export function checkProfile(frame: PrdFrame, profile: PrdProfile): Finding[] {
   const placed = new Set(profile.sections.flatMap((s) => (s.id ? [s.id] : [])));
-  const unplaced = Object.keys(frame.sections ?? {})
+  const unplaced = [...Object.keys(frame.sections ?? {}), ...((frame.design_docs ?? []).length > 0 ? ["design_docs"] : [])]
     .filter((id) => !placed.has(id))
     .map((id) => ({
       level: "warn" as const,
       check: "prd-sections",
-      message: `sections.${id} is not placed by the profile, so the rendered PRD leaves it out`,
+      message: `${id === "design_docs" ? "design_docs" : `sections.${id}`} is not placed by the profile, so the rendered PRD leaves it out`,
     }));
   return [...unplaced, ...profile.sections
     .flatMap((s) => (s.id && s.required && !(BUILT_IN_SECTIONS as readonly string[]).includes(s.id) ? [{ ...s, id: s.id }] : []))
@@ -378,7 +557,16 @@ export interface LinkedUseCase {
 const fill = (pattern: string, values: Record<string, string>) =>
   pattern.replace(/\{(\w+)\}/g, (all, key: string) => values[key] ?? all);
 
-const cell = (v: unknown) => (typeof v === "string" ? v : JSON.stringify(v)).replaceAll("|", "\\|").replaceAll("\n", " ");
+/** A case input as a reader sees it: a flat map reads as "key: value", not as JSON */
+const readable = (v: unknown): string => {
+  if (typeof v === "string") return v;
+  const scalar = (x: unknown) => x === null || ["string", "number", "boolean"].includes(typeof x);
+  if (v !== null && typeof v === "object" && !Array.isArray(v) && Object.values(v).every(scalar)) {
+    return Object.entries(v).map(([k, x]) => `${k}: ${String(x)}`).join(", ");
+  }
+  return JSON.stringify(v);
+};
+const cell = (v: unknown) => readable(v).replaceAll("|", "\\|").replaceAll("\n", " ");
 
 const table = (head: string[], rows: string[][]) => [
   `| ${head.join(" | ")} |`,
@@ -490,8 +678,10 @@ function useCaseSection(uc: LinkedUseCase, frame: PrdFrame, p: PrdProfile, level
     const add = (k: string, v: string) => by.set(k, [...(by.get(k) ?? []), v]);
     for (const rule of rules) for (const c of rule.cases) for (const k of [c.covers ?? []].flat()) add(k, rule.id);
     for (const sc of ir.scenarios) for (const k of [sc.covers ?? []].flat()) add(k, sc.id);
-    const rows = [...by.entries()].map(([k, v]) => [...k.split("×"), v.join(", ")]);
-    for (const inp of inputs) for (const [cond, reason] of Object.entries(inp.na ?? {})) rows.push([inp.id, cond, `n/a: ${reason}`]);
+    // the reader sees the inputs' and conditions' labels; covers keep the ids
+    const named = (id: string, cond: string) => [inputLabel(uc.model, id), conditionLabel(uc.model, id, cond)];
+    const rows = [...by.entries()].map(([k, v]) => [...named(...(k.split("×") as [string, string])), v.join(", ")]);
+    for (const inp of inputs) for (const [cond, reason] of Object.entries(inp.na ?? {})) rows.push([...named(inp.id, cond), `n/a: ${reason}`]);
     out.push(...sub("inputs", table(p.labels.input_table, rows)));
   }
 
@@ -512,22 +702,38 @@ function useCaseSection(uc: LinkedUseCase, frame: PrdFrame, p: PrdProfile, level
  * IRs carry it (a rule's case and the scenario that checks it, or two IRs that share the decision),
  * so it is shown once with every place it appears; a marker without an id is shown at each place
  */
-function pendingByQuestion(ucs: LinkedUseCase[]): { places: { ir: string; where: string }[]; text: string }[] {
-  const out: { places: { ir: string; where: string }[]; text: string }[] = [];
-  const byIds = new Map<string, { places: { ir: string; where: string }[]; text: string }>();
+interface PendingQuestion {
+  places: { ir: string; where: string }[];
+  ids: string[];
+  /** Every distinct text the marker carries, in the order met: one question can be worded in parts */
+  texts: string[];
+}
+
+function pendingByQuestion(ucs: LinkedUseCase[]): PendingQuestion[] {
+  const out: PendingQuestion[] = [];
+  const byIds = new Map<string, PendingQuestion>();
   for (const uc of ucs) {
     for (const x of irPending(uc.model)) {
       const place = { ir: uc.model.ir.name, where: x.where };
-      // the set of questions the text waits on: a repeated id or another order is the same set
-      const key = [...new Set(pendingMarkerIds(x.text))].sort().join(",");
-      const known = key ? byIds.get(key) : undefined;
-      if (known) {
-        known.places.push(place);
-        continue;
+      // markers with different ids in one text are different questions: list each under its own id
+      // one id repeated in a text (subject TBD(Q1), body TBD(Q1)) is the same question
+      const found = [...new Set(pendingMarkerIds(x.text))];
+      const pieces = found.length >= 2
+        ? pendingMarkerParts(x.text).map((p) => ({ ids: [p.id], text: p.text }))
+        : [{ ids: found, text: x.text }];
+      for (const piece of pieces) {
+        const key = piece.ids.join(",");
+        const known = key ? byIds.get(key) : undefined;
+        if (known) {
+          if (!known.places.some((p) => p.ir === place.ir && p.where === place.where)) known.places.push(place);
+          // a second text under the same id is a part of the question (a sub-question), not a duplicate
+          if (!known.texts.includes(piece.text)) known.texts.push(piece.text);
+          continue;
+        }
+        const entry = { places: [place], ids: piece.ids, texts: [piece.text] };
+        if (key) byIds.set(key, entry);
+        out.push(entry);
       }
-      const entry = { places: [place], text: x.text };
-      if (key) byIds.set(key, entry);
-      out.push(entry);
     }
   }
   return out;
@@ -557,6 +763,11 @@ function irPending(model: Model): { where: string; text: string }[] {
     for (const c of rule.cases) add(`${rule.name}: ${cell(c.input)}`, typeof c.expected === "string" ? [c.expected] : []);
   }
   for (const sc of model.ir.scenarios) add(sc.name, sc.then ?? []);
+  for (const inp of model.ir.inputs ?? []) {
+    for (const [cond, reason] of Object.entries(inp.na ?? {})) {
+      if (typeof reason === "string") add(`${inputLabel(model, inp.id)}: ${conditionLabel(model, inp.id, cond)}`, [reason]);
+    }
+  }
   return out;
 }
 
@@ -624,7 +835,9 @@ function irQuestions(model: Model, frame: PrdFrame, p: PrdProfile): string[] {
   const unreachable = unreachableStates(model).map((st) => fill(p.phrases.unreachable, { state: name.state(st) }));
   const trapped = trappedStates(model).map((st) => fill(p.phrases.trapped, { state: name.state(st) }));
   const uncovered = uncoveredInputCells(model);
-  const uncoveredQuestions = uncovered.map((c) => fill(p.phrases.uncovered, { input: c.input, condition: c.condition }));
+  const uncoveredQuestions = uncovered.map((c) =>
+    fill(p.phrases.uncovered, { input: inputLabel(model, c.input), condition: conditionLabel(model, c.input, c.condition) }),
+  );
   // findings the questions above already word for the owner
   const phrased = (f: Finding) =>
     f.check === "reachability" ||
@@ -641,10 +854,21 @@ function irQuestions(model: Model, frame: PrdFrame, p: PrdProfile): string[] {
 function openQuestions(frame: PrdFrame, ucs: LinkedUseCase[], frameFindings: Finding[], p: PrdProfile): string[] {
   // a marker is shown as the text the owner has to complete, under the heading the reader sees it in
   const heading = (id: string) => p.sections.find((s) => s.id === id)?.heading ?? id;
-  const asked = (q: PrdQuestion) => `- ${q.question}${q.proposal ? ` (${p.labels.proposal}: ${q.proposal})` : ""}`;
+  const asked = (q: PrdQuestion) => `- ${q.id ? `**${q.id}** ` : ""}${q.question}${q.proposal ? ` (${p.labels.proposal}: ${q.proposal})` : ""}`;
+  const criticalId = (ids: string[]) => {
+    if (!p.critical_ids) return false;
+    const re = new RegExp(p.critical_ids);
+    return ids.some((id) => re.test(id));
+  };
+  const critical = (q: PrdQuestion) => !q.scope && (q.severity === "critical" || (q.id !== undefined && criticalId([q.id])));
+  const pending = pendingByQuestion(ucs);
+  const pendingLine = (x: PendingQuestion) => `- **${placesText(x.places)}**: ${x.texts.join(" / ")}`;
   const questions = [
     // scope comes first: its answer decides which of the questions below still exist
     ...(frame.questions ?? []).filter((q) => q.scope).map(asked),
+    // then the critical ones, so a decision that blocks approval is not read last
+    ...(frame.questions ?? []).filter(critical).map(asked),
+    ...pending.filter((x) => criticalId(x.ids)).map(pendingLine),
     ...(frame.problem ? framePending(frame) : []).map((f) => {
       const where = f.goal ? `${heading(f.section)} ${f.goal.id} ${p.labels.goal_table[f.goal.column]}` : heading(f.section);
       // a metric or target alone ("TBD") does not say which goal it belongs to
@@ -653,15 +877,16 @@ function openQuestions(frame: PrdFrame, ucs: LinkedUseCase[], frameFindings: Fin
       const lines = f.text.split("\n").filter((l) => findPendingMarker(l)).map((l) => l.trim().replace(/^[-*]\s+/, ""));
       return `- **${where}**: ${lines.length > 0 ? lines.join(" / ") : f.text}${of}`;
     }),
-    ...(frame.questions ?? []).filter((q) => !q.scope).map(asked),
+    ...(frame.questions ?? []).filter((q) => !q.scope && !critical(q)).map(asked),
     // prd-pending, prd-questions and prd-actors are shown in the owner's words
     ...(frameFindings.some((f) => f.check === "prd-actors") ? ucs : []).flatMap(({ model }) =>
       [...model.events.values()]
         .filter((ev) => !frame.users.some((u) => u.id === ev.actor))
         .map((ev) => `- **${model.ir.name}**: ${fill(p.phrases.unknown_actor, { actor: ev.actor, event: model.events.get(ev.id)?.label ?? ev.id })}`),
     ),
-    ...frameFindings.filter((f) => !["prd-pending", "prd-questions", "prd-actors"].includes(f.check)).map((f) => `- ${f.message}`),
-    ...pendingByQuestion(ucs).map((x) => `- **${placesText(x.places)}**: ${x.text}`),
+    // prd-design-docs is the author's to fix (a missing link), not a decision for the owner
+    ...frameFindings.filter((f) => !["prd-pending", "prd-questions", "prd-actors", "prd-design-docs"].includes(f.check)).map((f) => `- ${f.message}`),
+    ...pending.filter((x) => !criticalId(x.ids)).map(pendingLine),
     ...ucs.flatMap((uc) => irQuestions(uc.model, frame, p).map((q) => `- **${uc.model.ir.name}**: ${q}`)),
   ];
   // an assumption shared by several IRs is declared in each (the assumptions check wants the
@@ -705,6 +930,8 @@ export function renderPrd(frame: PrdFrame, ucs: LinkedUseCase[], frameFindings: 
     const level = s.level ?? 2;
     // an optional free section the frame does not fill is left out; a required one shows TBD (checkProfile warns)
     if (s.id && !builtIn.has(s.id) && !s.required && !s.always && !nonEmptyString(frame.sections?.[s.id])) continue;
+    // design_docs has nothing to show for a PRD without design docs
+    if (s.id === "design_docs" && !s.always && (frame.design_docs ?? []).length === 0) continue;
     out.push(`${"#".repeat(level)} ${s.heading}`, "");
     switch (s.id) {
       case undefined:
@@ -734,6 +961,11 @@ export function renderPrd(frame: PrdFrame, ucs: LinkedUseCase[], frameFindings: 
         break;
       case "use_cases":
         for (const uc of ucs) out.push(...useCaseSection(uc, frame, p, level));
+        break;
+      case "design_docs":
+        // a PRD without design docs keeps only the heading when the profile marks it always, like any empty section
+        for (const d of frame.design_docs ?? []) out.push(d.label ? `- [${d.label}](${d.spec})` : `- ${d.spec}`);
+        out.push("");
         break;
       case "open_questions":
         out.push(...openQuestions(frame, ucs, frameFindings, p));

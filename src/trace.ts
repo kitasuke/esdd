@@ -16,11 +16,14 @@
 import { parse as parseYaml } from "yaml";
 import { inputConditions } from "./checks.ts";
 import { findPendingMarker, raceWinnerText } from "./text.ts";
-import { cellKey, type Finding, type Model, type OutcomeItem } from "./types.ts";
+import { cellKey, type Finding, isServerRule, type Model, type OutcomeItem } from "./types.ts";
 
 // unit = pure functions. backend = the real server started against a real database, driven
-// through its API. integration = the frontend pointed at a fake server. e2e = the real environment
-export const LAYERS = ["unit", "backend", "integration", "e2e"] as const;
+// through its API. integration = the frontend pointed at a fake server. e2e = the real environment.
+// manual = a run a person recorded (docs/test-plan.md "Manual runs"); it is evidence, not a test
+// whose oracle can be broken, so it never asks for a negative control
+export const AUTOMATED_LAYERS = ["unit", "backend", "integration", "e2e"] as const;
+export const LAYERS = [...AUTOMATED_LAYERS, "manual"] as const;
 export type Layer = (typeof LAYERS)[number];
 export type TestStatus = "Green" | "Red" | "Skip";
 
@@ -48,7 +51,9 @@ export type NodeKind =
   | "race"
   | "race_outcome"
   | "outcome"
-  | "input_cell";
+  | "input_cell"
+  /** An impact entry of the test plan: a surface outside the usecase the change reaches (only with a plan) */
+  | "impact";
 
 export interface TraceNode {
   id: string;
@@ -77,6 +82,8 @@ export interface TraceRow {
   via?: string[];
   /** The reason when untested */
   reason?: string;
+  /** The layers the test plan resolved for this node (only when a plan is passed) */
+  planned?: Layer[];
   /** Negative control status (only for nodes Green through a direct test; otherwise not applicable) */
   nc?: NcStatus | "missing";
   /** Where the negative control records came from (scenario file path / trace.yaml) */
@@ -216,6 +223,40 @@ export function parseOutcomeMarkers(text: string, layer: Layer, source: string):
 
 const TRACE_KEYS = ["trace", "untested", "owned_by", "negative_controls"];
 
+// ---- manual runs (docs/test-plan.md "Manual runs") ----
+
+const MANUAL_RESULTS: Record<string, TestStatus> = { pass: "Green", fail: "Red", blocked: "Skip" };
+const MANUAL_KEYS = ["tag", "result", "by", "at", "evidence", "note"];
+
+/**
+ * Reads a manual run record: one row per run a person made of a manual case or an impact check.
+ * Each row becomes a result at the manual layer, named by its tag like any test. A malformed
+ * record is invalid input (thrown), not a finding: a run nobody can read proves nothing
+ */
+export function parseManualRuns(text: string, source: string): TestCaseResult[] {
+  let raw: unknown;
+  try {
+    raw = parseYaml(text);
+  } catch (e) {
+    throw new Error(`${source}: not YAML: ${(e as Error).message.split("\n")[0]}`);
+  }
+  if (!isRecord(raw) || !Array.isArray(raw["manual_runs"])) throw new Error(`${source}: manual_runs must be a list`);
+  return raw["manual_runs"].map((r: unknown, i: number) => {
+    const at = `${source}: manual_runs[${i}]`;
+    if (!isRecord(r)) throw new Error(`${at}: must be a map`);
+    for (const key of Object.keys(r)) if (!MANUAL_KEYS.includes(key)) throw new Error(`${at}: unknown key ${key} (allowed: ${MANUAL_KEYS.join(", ")})`);
+    for (const key of ["tag", "by", "evidence"]) {
+      if (typeof r[key] !== "string" || r[key].trim() === "") throw new Error(`${at}: ${key} is required`);
+    }
+    const result = String(r["result"]);
+    const status = Object.hasOwn(MANUAL_RESULTS, result) ? MANUAL_RESULTS[result] : undefined;
+    if (!status) throw new Error(`${at}: result must be one of ${Object.keys(MANUAL_RESULTS).join(" | ")}`);
+    if (!/^\d{4}-\d{2}-\d{2}/.test(String(r["at"] ?? ""))) throw new Error(`${at}: at must start with YYYY-MM-DD`);
+    return { layer: "manual", source, classname: "manual", name: `${r["tag"]} (${r["by"]}, ${r["at"]})`, status };
+  });
+}
+
+
 export function parseTrace(source: string): { doc: TraceDoc | undefined; findings: Finding[] } {
   const fail = (message: string) => ({
     doc: undefined,
@@ -309,8 +350,8 @@ function validateNcEntry(entry: unknown): string[] {
       if (nonEmpty(c["verified"]) && !DATE_PREFIX.test(c["verified"].trim())) {
         problems.push(`controls[${i}].verified must start with a date (YYYY-MM-DD)`);
       }
-      if (c["layer"] !== undefined && !(LAYERS as readonly unknown[]).includes(c["layer"])) {
-        problems.push(`controls[${i}].layer must be one of ${LAYERS.join(" / ")}`);
+      if (c["layer"] !== undefined && !(AUTOMATED_LAYERS as readonly unknown[]).includes(c["layer"])) {
+        problems.push(`controls[${i}].layer must be one of ${AUTOMATED_LAYERS.join(" / ")}`);
       }
     });
   } else if (!nonEmpty(entry["reason"])) {
@@ -617,16 +658,34 @@ function nodeVerdict(statuses: TestStatus[]): TestStatus | undefined {
   return bestStatus(statuses);
 }
 
+/**
+ * What the trace reads from a test plan (docs/test-plan.md): the cases it resolved (the method's
+ * routing plus the plan's decisions) and its impact entries, which become trace nodes of their own
+ */
+export interface TracePlan {
+  cases: { node: string; layer: Layer }[];
+  impact: { id: string; label: string }[];
+}
+
+/** The trace nodes of a plan's impact entries */
+export function impactNodes(plan: TracePlan | undefined): TraceNode[] {
+  return (plan?.impact ?? []).map((m) => ({ id: m.id, kind: "impact", label: m.label, critical: false, taggable: true, coveredBy: [] }));
+}
+
 export function runTrace(
   model: Model,
   results: TestCaseResult[],
   doc?: TraceDoc,
   scenarioControls: ScenarioControls = new Map(),
+  plan?: TracePlan,
 ): TraceResult {
   const findings: Finding[] = [];
   const usecase = model.ir.usecase;
-  const nodes = enumerateNodes(model);
+  const nodes = [...enumerateNodes(model), ...impactNodes(plan)];
+  const plannedLayers = new Map<string, Layer[]>();
+  for (const c of plan?.cases ?? []) plannedLayers.set(c.node, [...(plannedLayers.get(c.node) ?? []), c.layer]);
   const byId = new Map(nodes.map((n) => [n.id, n]));
+  const serverRuleIds = new Set((model.ir.rules ?? []).filter(isServerRule).map((r) => r.id));
   const taggableIds = new Set(nodes.filter((n) => n.taggable).map((n) => n.id));
 
   if (doc && doc.trace !== usecase) {
@@ -773,6 +832,8 @@ export function runTrace(
       layers,
       tests: tests.map(testId),
     };
+    const planned = plannedLayers.get(n.id);
+    if (plan) row.planned = planned ?? [];
 
     let verdict: TestStatus | undefined = directVerdict(n.id);
     if (verdict === undefined && n.coveredBy.length > 0) {
@@ -826,7 +887,9 @@ export function runTrace(
     const records = ncRecords(n);
     // An outcome is a fine-grained node (one assert). The breakage proof is asked of the test
     // that contains it (the scenario etc.) — a record shows in the NC column but is not required
-    const ncRequired = n.kind !== "outcome" && directVerdict(n.id) === "Green";
+    // A manual run is evidence a person recorded, not an oracle a test can break: only automated tests ask for one
+    const automated = nodeVerdict(tests.filter((t) => t.layer !== "manual").map((t) => t.status));
+    const ncRequired = n.kind !== "outcome" && automated === "Green";
     if (ncRequired || records.length > 0) {
       const statuses = records.map((r) => r.status);
       row.nc = statuses.includes("verified")
@@ -886,7 +949,33 @@ export function runTrace(
       }
     }
 
-    if (n.critical && layers.e2e === undefined && reason === undefined) {
+    // A server-kept rule (never / eventually / unique / permission) holds only if the server enforces it.
+    // A fake-server integration test or E2E timing cannot confirm that, and there is no client pure function
+    if (n.kind === "rule_case" && serverRuleIds.has(n.id.replace(/-c\d+$/, "")) && tests.length > 0 && !tests.some((t) => t.layer === "backend")) {
+      findings.push({
+        level: "warn",
+        check: "trace-rule-kind",
+        message:
+          `${n.id} (${n.label}): only confirmed at ${[...new Set(tests.map((t) => t.layer))].join(" / ")}. ` +
+          "The rule's kind is a promise the server keeps, so move it down to a backend test against a real database (one row per case)",
+      });
+    }
+
+    // The plan's decisions are carried out: every layer it resolved for the node has a result at that layer
+    for (const layer of planned ?? []) {
+      if (layers[layer] !== undefined || reason !== undefined) continue;
+      findings.push({
+        level: "error",
+        check: "trace-plan",
+        message:
+          layer === "manual"
+            ? `${n.id} (${n.label}): the plan has a manual case, but no manual run is recorded (--results manual=<runs.yaml>)`
+            : `${n.id} (${n.label}): the plan routes it to ${layer}, but no ${layer} result names it`,
+      });
+    }
+
+    // a plan that leaves e2e out gave the critical scenario another layer, which trace-plan holds it to
+    if (n.critical && layers.e2e === undefined && reason === undefined && (planned === undefined || planned.includes("e2e"))) {
       findings.push({
         level: "warn",
         check: "trace-critical",
@@ -906,10 +995,12 @@ function cell(s: string): string {
 
 /** The trace table, ready to paste into a report (markdown) */
 export function formatTraceTable(rows: TraceRow[]): string {
-  const lines = [
-    "| node | kind | behavior | unit | backend | integration | e2e | verdict | NC |",
-    "| --- | --- | --- | --- | --- | --- | --- | --- | --- |",
-  ];
+  // manual and planned columns appear only when a manual run or a plan is in play
+  const withManual = rows.some((r) => r.layers.manual !== undefined || r.planned?.includes("manual"));
+  const withPlan = rows.some((r) => r.planned !== undefined);
+  const layers: Layer[] = withManual ? [...LAYERS] : [...AUTOMATED_LAYERS];
+  const head = ["node", "kind", "behavior", ...(withPlan ? ["planned"] : []), ...layers, "verdict", "NC"];
+  const lines = [`| ${head.join(" | ")} |`, `| ${head.map(() => "---").join(" | ")} |`];
   for (const r of rows) {
     const verdict =
       r.verdict === "untested"
@@ -919,9 +1010,16 @@ export function formatTraceTable(rows: TraceRow[]): string {
           : r.via
             ? `${r.verdict} (via ${r.via.join(", ")})`
             : r.verdict;
-    lines.push(
-      `| ${r.node}${r.critical ? " (critical)" : ""} | ${r.kind} | ${cell(r.label)} | ${r.layers.unit ?? ""} | ${r.layers.backend ?? ""} | ${r.layers.integration ?? ""} | ${r.layers.e2e ?? ""} | ${cell(verdict)} | ${formatNc(r)} |`,
-    );
+    const cells = [
+      `${r.node}${r.critical ? " (critical)" : ""}`,
+      r.kind,
+      cell(r.label),
+      ...(withPlan ? [(r.planned ?? []).join(", ")] : []),
+      ...layers.map((l) => r.layers[l] ?? ""),
+      cell(verdict),
+      formatNc(r),
+    ];
+    lines.push(`| ${cells.join(" | ")} |`);
   }
   return lines.join("\n");
 }
@@ -940,4 +1038,219 @@ export function traceSummary(rows: TraceRow[]): string {
     `Skip ${count("Skip")} / untested ${count("untested")} / uncovered ${count("uncovered")}` +
     ` — NC verified ${nc("verified")} / pending ${nc("pending")} / not-applicable ${nc("not-applicable")} / missing ${nc("missing")}`
   );
+}
+
+// ---- tag coverage (static, before any test runs) ----
+
+export interface TestSource {
+  path: string;
+  text: string;
+}
+
+export type TagCoverageStatus = "named" | "unnamed" | "pending";
+
+export interface TagCoverageRow {
+  id: string;
+  kind: "scenario" | "rule_case" | "impact";
+  label: string;
+  status: TagCoverageStatus;
+  /** Files whose tests name this node */
+  files: string[];
+}
+
+// Tags on comment lines do not count: a comment saying a node is left to another test names no test
+const COMMENT_LINE = /^\s*(\/\/|\/\*|\*|#)/;
+
+/**
+ * Scenario and rule-case ids whose expectations still carry a pending marker. The fields are the
+ * pending check's (checkPending): a scenario's given / when / then and a rule case's expected — a
+ * marker word in a name or an input does not make the node pending
+ */
+function pendingTagNodes(model: Model): Set<string> {
+  const ids = new Set<string>();
+  const pendingText = (v: unknown) => typeof v === "string" && findPendingMarker(v) !== undefined;
+  for (const sc of model.ir.scenarios ?? []) {
+    if ([...(sc.given ?? []), ...(sc.when ?? []), ...(sc.then ?? [])].some(pendingText)) ids.add(sc.id);
+  }
+  for (const rule of model.ir.rules ?? []) {
+    rule.cases.forEach((c, i) => {
+      if (pendingText(c.expected)) ids.add(ruleCaseNodeId(rule.id, i));
+    });
+  }
+  return ids;
+}
+
+/**
+ * Static tag coverage: is every scenario and rule case named by `<usecase>__<node>` in at least
+ * one test source file? Runs no test and reads no results, so it fits before the first run, where
+ * the full trace (runTrace) needs results. It catches cases nobody wrote a test for, which
+ * breaking the branches the author wrote (mutation) cannot. A rule case may be named in an
+ * `it.each` table row rather than the title. Nodes with a pending marker are reported as pending,
+ * not errors.
+ */
+export function checkTagCoverage(
+  model: Model,
+  sources: TestSource[],
+  plan?: TracePlan,
+): { rows: TagCoverageRow[]; findings: Finding[] } {
+  const usecase = model.ir.usecase;
+  const nodes = [...enumerateNodes(model), ...impactNodes(plan)];
+  // with a plan, an impact entry that only a person checks needs no test name
+  const manualOnly = new Set(
+    (plan?.impact ?? [])
+      .map((m) => m.id)
+      .filter((id) => (plan?.cases ?? []).filter((c) => c.node === id).every((c) => c.layer === "manual")),
+  );
+  // Every taggable id takes part in the longest match, so SC-001-t1 is not read as SC-001
+  const nodeIds = new Set(nodes.filter((n) => n.taggable).map((n) => n.id));
+  const findings: Finding[] = [];
+  const named = new Map<string, Set<string>>();
+
+  for (const src of sources) {
+    src.text.split("\n").forEach((line, i) => {
+      if (COMMENT_LINE.test(line)) return;
+      const { nodes: hit, unknown } = extractTags(line, usecase, nodeIds);
+      for (const id of hit) named.set(id, (named.get(id) ?? new Set()).add(src.path));
+      for (const id of unknown) {
+        findings.push({
+          level: "error",
+          check: "trace-tag",
+          message: `${src.path}:${i + 1}: ${usecase}__${id} names no node in the IR (a typo, or the node was removed from the IR)`,
+        });
+      }
+    });
+  }
+
+  const pending = pendingTagNodes(model);
+  const rows: TagCoverageRow[] = [];
+  for (const n of nodes) {
+    if (n.kind !== "scenario" && n.kind !== "rule_case" && !(n.kind === "impact" && !manualOnly.has(n.id))) continue;
+    const files = [...(named.get(n.id) ?? [])];
+    const status: TagCoverageStatus = files.length > 0 ? "named" : pending.has(n.id) ? "pending" : "unnamed";
+    rows.push({ id: n.id, kind: n.kind as TagCoverageRow["kind"], label: n.label, status, files });
+    if (status === "unnamed") {
+      findings.push({
+        level: "error",
+        check: "tag-coverage",
+        message: `${n.id}: no test names ${usecase}__${n.id} — ${n.label}`,
+      });
+    }
+  }
+  return { rows, findings };
+}
+
+export function tagCoverageSummary(rows: TagCoverageRow[]): string {
+  const count = (s: TagCoverageStatus) => rows.filter((r) => r.status === s).length;
+  const what = rows.some((r) => r.kind === "impact") ? "scenarios, rule cases and impact entries" : "scenarios and rule cases";
+  return `tag coverage: ${rows.length} ${what} — named ${count("named")} / unnamed ${count("unnamed")} / pending ${count("pending")}`;
+}
+
+// ---- tag map (tests that name nodes of an IR the change does not commit) ----
+
+export interface TagMapRow {
+  /** The map file the row came from, and its line */
+  map: string;
+  line: number;
+  tag: string;
+  file: string;
+  title: string;
+}
+
+const TAG_SHAPE = /^[A-Za-z0-9][A-Za-z0-9-]*__[A-Za-z0-9][A-Za-z0-9-]*$/;
+
+/**
+ * A tag map is tab-separated: `<usecase>__<node>`, the test file, the test name. Blank lines and
+ * lines starting with `#` are skipped. One row names one node; a test naming several nodes takes
+ * several rows
+ */
+export function parseTagMap(map: string, text: string): { rows: TagMapRow[]; findings: Finding[] } {
+  const rows: TagMapRow[] = [];
+  const findings: Finding[] = [];
+  text.split("\n").forEach((raw, i) => {
+    const line = raw.replace(/\r$/, "");
+    if (line.trim() === "" || line.trimStart().startsWith("#")) return;
+    const cols = line.split("\t");
+    const [tag = "", file = "", title = ""] = cols;
+    if (cols.length !== 3 || file === "" || title === "") {
+      findings.push({
+        level: "error",
+        check: "tag-map",
+        message: `${map}:${i + 1}: needs 3 tab-separated columns: <usecase>__<node>, test file, test name`,
+      });
+      return;
+    }
+    if (!TAG_SHAPE.test(tag)) {
+      findings.push({ level: "error", check: "tag-map", message: `${map}:${i + 1}: ${tag} is not a <usecase>__<node> tag` });
+      return;
+    }
+    rows.push({ map, line: i + 1, tag, file, title });
+  });
+  return { rows, findings };
+}
+
+const escapeRegExp = (s: string) => s.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+
+/**
+ * Does a test file declare a test with this exact name? Counts only the first argument of a test
+ * call (`test(…)`, `it(…)`, `t.Run(…)`, a project's `<x>Test(…)`, with modifiers such as `.only`)
+ * and the strings of an `.each(…)` table. The same text in another variable or a comment does not
+ * name a test
+ */
+export function declaresTest(text: string, title: string): boolean {
+  const code = text
+    .split("\n")
+    .map((l) => (COMMENT_LINE.test(l) ? "" : l))
+    .join("\n");
+  const t = escapeRegExp(title);
+  const lit = `(?:"${t}"|'${t}'|\`${t}\`)`;
+  const call = new RegExp(`\\b(?:test|it|Run|\\w+Test)(?:\\.(?:only|skip|fixme|fail|slow|concurrent))*\\(\\s*${lit}`);
+  if (call.test(code)) return true;
+  const litRe = new RegExp(lit);
+  for (const m of code.matchAll(/\b(?:test|it|describe|\w+Test)(?:\.\w+)*\.each\(/g)) {
+    const start = m.index + m[0].length;
+    const end = code.indexOf(")(", start);
+    if (end !== -1 && litRe.test(code.slice(start, end))) return true;
+  }
+  return false;
+}
+
+/**
+ * Check each row against its test file, and turn the rows into sources tag coverage reads, so a
+ * mapped node counts as named by its test file. A row fails when the file does not exist, when no
+ * test in it has the row's name, or when the file itself carries the tag: the IR is not committed,
+ * so a tag in the code would name nothing once the change merges. `readFile` returns undefined for
+ * a missing file
+ */
+export function checkTagMap(
+  rows: TagMapRow[],
+  readFile: (file: string) => string | undefined,
+): { sources: TestSource[]; findings: Finding[] } {
+  const findings: Finding[] = [];
+  const sources: TestSource[] = [];
+  for (const row of rows) {
+    const at = `${row.map}:${row.line}`;
+    const text = readFile(row.file);
+    if (text === undefined) {
+      findings.push({ level: "error", check: "tag-map", message: `${at}: ${row.file} does not exist` });
+      continue;
+    }
+    const declared = declaresTest(text, row.title);
+    if (!declared) {
+      findings.push({
+        level: "error",
+        check: "tag-map",
+        message: `${at}: ${row.file} has no test named ${JSON.stringify(row.title)} (write the name exactly as the first argument of the test call, or as a string in an .each table row)`,
+      });
+    }
+    const tagged = text.split("\n").findIndex((l) => l.includes(row.tag));
+    if (tagged !== -1) {
+      findings.push({
+        level: "error",
+        check: "tag-map",
+        message: `${row.file}:${tagged + 1}: carries ${row.tag}; its IR is not committed, so keep the tag in the map and out of the code`,
+      });
+    }
+    if (declared) sources.push({ path: row.file, text: row.tag });
+  }
+  return { sources, findings };
 }

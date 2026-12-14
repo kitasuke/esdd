@@ -1,6 +1,8 @@
-import { describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it } from "vitest";
+import { configure } from "./config.ts";
 import { parseIR } from "./parse.ts";
 import { checkPrd, checkProfile, DEFAULT_PROFILE, mergeProfile, parsePrd, renderPrd, renderQuestions } from "./prd.ts";
+import { parseDesignDoc } from "./design.ts";
 import type { Model } from "./types.ts";
 
 function model(source: string): Model {
@@ -71,6 +73,48 @@ describe("parsePrd", () => {
   });
 });
 
+describe("checkPrd: rules that were prose", () => {
+  it("asks a frame question for a proposal", () => {
+    const asked = frame(`${FRAME}questions:\n  - { id: Q1, question: "Who may cancel?" }\n`);
+    expect(checkPrd(asked, []).filter((f) => f.check === "prd-questions").map((f) => f.message)).toContain(
+      "Q1: no proposal. Give the owner an answer to accept or change",
+    );
+  });
+
+  it("warns about a user who acts in no usecase", () => {
+    const extra = frame(FRAME.replace("users:\n", "users:\n  - { id: auditor, description: reads the log }\n"));
+    expect(checkPrd(extra, [model(IR)]).filter((f) => f.message.startsWith("users:")).map((f) => f.message)).toEqual([
+      "users: auditor acts in no usecase. Add what they do, or remove them",
+    ]);
+  });
+
+  it("refuses one assumption id declared differently in two IRs", () => {
+    const withAssumption = (usecase: string, proposal: string) =>
+      model(
+        `${IR.replace("UC-TEST-001", usecase)}assumptions:\n  - { id: W1, question: what is shown, proposal: ${proposal}, basis: the spec }\n`,
+      );
+    const findings = checkPrd(frame(), [withAssumption("UC-TEST-001", "Done"), withAssumption("UC-TEST-002", "Finished")]);
+    expect(findings.filter((f) => f.check === "prd-assumptions").map((f) => f.message)).toEqual([
+      "W1 is declared differently in UC-TEST-001 and UC-TEST-002 (proposal). One id is one decision: declare it the same in each IR",
+    ]);
+    expect(checkPrd(frame(), [withAssumption("UC-TEST-001", "Done"), withAssumption("UC-TEST-002", "Done")]).some((f) => f.check === "prd-assumptions")).toBe(false);
+  });
+
+  it("refuses an open point id two design docs define, and an implementation team point in the frame's questions", () => {
+    const points = (rows: string) =>
+      parseDesignDoc(`## Open points\n\n| Id | Question | Proposal | Who decides |\n| --- | --- | --- | --- |\n${rows}\n`);
+    const asked = frame(`${FRAME}questions:\n  - { id: O2, question: "a double press?", proposal: no }\n`);
+    const findings = checkPrd(asked, [], [
+      { spec: "api.md", doc: points("| O1 | q | p | PRD owner |\n| O2 | q | p | implementation team |") },
+      { spec: "app.md", doc: points("| O1 | q | p | PRD owner |") },
+    ]);
+    expect(findings.filter((f) => f.check === "prd-design-docs").map((f) => f.message)).toEqual([
+      "questions: O2 is decided by the implementation team (api.md), so it stays in the design doc's open points, not in the PRD",
+      "O1 is an open point in both api.md and app.md. Ids are unique across the design docs of one PRD",
+    ]);
+  });
+});
+
 describe("checkPrd", () => {
   it("turns TBD markers into warns and flags actors the users list does not name", () => {
     const messages = checkPrd(frame(), [model(IR)]).map((f) => `${f.level} ${f.check} ${f.message}`);
@@ -78,6 +122,15 @@ describe("checkPrd", () => {
       "warn prd-pending goals[G1].target: an unanswered marker (TBD) remains. Ask the PRD owner",
       'warn prd-actors UC-TEST-001: the actor "customer" of event back is not among users. Say who it is',
       'warn prd-actors UC-TEST-001: the actor "customer" of event undo is not among users. Say who it is',
+    ]);
+  });
+
+  it("turns a marker in a user's description or a non-goal into a warn", () => {
+    const marked = frame(FRAME.replace("the person who proceeds", "TBD").replace("non_goals: []", "non_goals: [TBD]"));
+    expect(checkPrd(marked, []).filter((f) => f.check === "prd-pending").map((f) => f.message)).toEqual([
+      "users[operator].description: an unanswered marker (TBD) remains. Ask the PRD owner",
+      "goals[G1].target: an unanswered marker (TBD) remains. Ask the PRD owner",
+      "non_goals[0]: an unanswered marker (TBD) remains. Ask the PRD owner",
     ]);
   });
 
@@ -92,6 +145,131 @@ describe("checkPrd", () => {
   it("rejects the same usecase linked twice", () => {
     const m = model(IR);
     expect(checkPrd(frame(), [m, m]).filter((f) => f.level === "error").map((f) => f.check)).toEqual(["prd-usecases"]);
+  });
+});
+
+describe("design_docs", () => {
+  afterEach(() => configure({}));
+  const withSources = (sources: string) =>
+    model(IR.replace('source: { spec: "https://example.com/spec", version: "v1" }', `source: { spec: "https://example.com/spec", version: "v1", sources: ${sources} }`));
+  const withDocs = (docs: string) => frame(FRAME.replace("usecases:", `design_docs: ${docs}\nusecases:`));
+  const docFindings = (f: ReturnType<typeof frame>, m: Model) =>
+    checkPrd(f, [m]).filter((x) => x.check === "prd-design-docs").map((x) => `${x.level} ${x.message}`);
+
+  it("requires a link for each entry and refuses one listed twice", () => {
+    const { findings } = parsePrd(FRAME.replace("usecases:", 'design_docs: [{ label: notes }, { spec: "d" }, { spec: "d" }]\nusecases:'));
+    expect(findings.map((f) => f.message)).toEqual([
+      "design_docs[0]: spec (a link to the design doc) is required",
+      "design_docs[2]: d is listed twice",
+    ]);
+  });
+
+  it("passes when the frame lists exactly the design docs the IRs were converted from", () => {
+    const m = withSources('[{ spec: "https://example.com/design", label: design doc }, { spec: "https://example.com/repo", label: implementation }]');
+    expect(docFindings(withDocs('[{ spec: "https://example.com/design" }]'), m)).toEqual([]);
+  });
+
+  it("warns about a design doc an IR used that the PRD does not link, and one the PRD links that no IR used", () => {
+    const m = withSources('[{ spec: "https://example.com/design", label: "design doc: notes" }]');
+    expect(docFindings(withDocs('[{ spec: "https://example.com/other" }]'), m)).toEqual([
+      "warn UC-TEST-001: the design doc https://example.com/design is a source of the IR but not in design_docs. Link it from the PRD",
+      "warn design_docs: https://example.com/other is in no IR's source.sources. Read it into the IRs, or remove it if it states no behavior",
+    ]);
+    expect(docFindings(frame(), m)).toHaveLength(1);
+  });
+
+  it("recognizes design docs by the labels a project configures", () => {
+    configure({ designDocLabels: ["PDD"] });
+    const m = withSources('[{ spec: "https://example.com/design", label: "PDD notes" }, { spec: "https://example.com/x", label: design doc }]');
+    expect(docFindings(frame(), m)).toEqual([
+      "warn UC-TEST-001: the design doc https://example.com/design is a source of the IR but not in design_docs. Link it from the PRD",
+    ]);
+  });
+
+  it("lists the design docs in the rendered PRD, and leaves the section out when there are none", () => {
+    const ucs = [{ file: "test.usecase.yaml", model: model(IR) }];
+    const md = renderPrd(withDocs('[{ spec: "https://example.com/design", label: Notes design }, { spec: "https://example.com/b" }]'), ucs, []);
+    expect(md).toContain("## Design docs\n\n- [Notes design](https://example.com/design)\n- https://example.com/b\n");
+    expect(renderPrd(frame(), ucs, [])).not.toContain("## Design docs");
+  });
+
+  it("renders a case input that is a map as key: value, not as JSON", () => {
+    const withRule = `${IR}rules:
+  - id: RULE-001
+    name: shown when
+    cases:
+      - { input: { status: open, mine: true }, expected: the button is shown }
+      - { input: { status: closed, mine: true }, expected: the button is hidden }
+`;
+    const md = renderPrd(frame(), [{ file: "test.usecase.yaml", model: model(withRule) }], []);
+    expect(md).toContain("| status: open, mine: true | the button is shown |");
+    expect(md).not.toContain('{"status"');
+  });
+
+  it("keeps only the heading when marked always and the frame lists none", () => {
+    const ucs = [{ file: "test.usecase.yaml", model: model(IR) }];
+    const profile = mergeProfile({ sections: [{ id: "design_docs", heading: "Design docs", always: true }, { id: "rollout", heading: "Rollout" }] });
+    expect(renderPrd(frame(), ucs, [], profile)).toBe("# Test feature\n\n`PRD-TEST` · draft\n\n## Design docs\n\n## Rollout\n\nall at once\n");
+  });
+
+  it("warns when the profile does not place them", () => {
+    const profile = mergeProfile({ sections: [{ id: "summary", heading: "TL;DR" }, { id: "rollout", heading: "Rollout" }] });
+    expect(checkProfile(withDocs('[{ spec: "d" }]'), profile).map((f) => f.message)).toEqual([
+      "design_docs is not placed by the profile, so the rendered PRD leaves it out",
+    ]);
+  });
+});
+
+describe("frame questions with id and severity", () => {
+  const ucs = [{ file: "test.usecase.yaml", model: model(IR) }];
+  const withQuestions = (qs: string) => frame(FRAME.replace("sections:", `questions:\n${qs}\nsections:`));
+
+  it("lists scope first, then critical, then the open fields and the rest, each with its id", () => {
+    const f = withQuestions(
+      [
+        '  - { id: R1, question: "Is a reminder sent?", severity: suggestion }',
+        '  - { id: Q2, question: "Can it be undone?", proposal: "No", severity: critical }',
+        '  - { id: Q1, question: "Does this PRD build refunds?", scope: true }',
+      ].join("\n"),
+    );
+    const md = renderPrd(f, ucs, checkPrd(f, ucs.map((u) => u.model)));
+    const at = (s: string) => md.indexOf(s);
+    expect(at("**Q1** Does this PRD build refunds?")).toBeGreaterThan(-1);
+    expect(at("**Q1** Does")).toBeLessThan(at("**Q2** Can it be undone? (proposed: No)"));
+    expect(at("**Q2** Can")).toBeLessThan(at("(faster)"));
+    expect(at("(faster)")).toBeLessThan(at("**R1** Is a reminder sent?"));
+    expect(checkPrd(f, []).filter((x) => x.check === "prd-questions").map((x) => x.message)).toContain(
+      "an open question remains: Q2: Can it be undone?. Ask the PRD owner",
+    );
+  });
+
+  it("lists an IR marker whose id the profile marks critical before the frame's open fields", () => {
+    const m = model(IR.replace(`outcome: ['"Done" is shown']`, `outcome: ['"Done" is shown', "TBD(Q1: is a mail sent?)"]`).replace("a mail is sent]", "'TBD(Q1: to whom?)']"));
+    const f = withQuestions('  - { id: R1, question: "Is a reminder sent?" }');
+    const plain = renderPrd(f, [{ file: "t", model: m }], []);
+    // one id, two texts: both parts of the question are kept
+    expect(plain).toContain("TBD(Q1: is a mail sent?) / TBD(Q1: to whom?)");
+    const q1 = "TBD(Q1: is a mail sent?) / TBD(Q1: to whom?)";
+    expect(plain.indexOf(q1)).toBeGreaterThan(plain.indexOf("(faster)"));
+    const md = renderPrd(f, [{ file: "t", model: m }], [], mergeProfile({ critical_ids: "^Q\\d" }));
+    expect(md.indexOf(q1)).toBeLessThan(md.indexOf("(faster)"));
+    expect(md.indexOf("(faster)")).toBeLessThan(md.indexOf("**R1** Is a reminder sent?"));
+  });
+
+  it("lists two markers with different ids in one place as two questions, each with its own words", () => {
+    const m = model(IR.replace(`outcome: ['"Done" is shown']`, `outcome: ['"Done" is shown', "TBD(Q1: is a mail sent (and when)?) TBD(Q2: is a toast shown?)"]`));
+    const md = renderPrd(withQuestions('  - { id: R1, question: "Is a reminder sent?" }'), [{ file: "t", model: m }], []);
+    const open = md.slice(md.indexOf("## Open questions"));
+    const lines = open.split("\n").filter((l) => l.includes("TBD(Q"));
+    expect(lines).toHaveLength(2);
+    expect(lines[0]).toContain("TBD(Q1: is a mail sent (and when)?)");
+    expect(lines[0]).not.toContain("Q2");
+    expect(lines[1]).toContain("TBD(Q2: is a toast shown?)");
+  });
+
+  it("refuses an unknown severity", () => {
+    const { findings } = parsePrd(FRAME.replace("sections:", 'questions:\n  - { question: "x", severity: high }\nsections:'));
+    expect(findings.map((f) => f.message)).toEqual(["questions[0]: severity must be one of critical / warning / suggestion"]);
   });
 });
 
@@ -455,6 +633,27 @@ scenarios:
     expect(open).not.toContain("cannot reach any terminal state");
     expect(open).toMatch(/- \*\*Stuck\*\*: note: [^\n]+\?/);
     expect(open).not.toContain("uncovered.");
+  });
+
+  it("words an uncovered input cell and the input table with the input's labels", () => {
+    const form = model(`
+usecase: UC-TEST-012
+name: Contact
+source: { spec: "https://example.com/spec" }
+inputs:
+  - { id: email, label: Email address, kind: field, condition_labels: { empty: left blank }, na: { boundary: "no length limit" } }
+rules:
+  - id: RULE-001
+    name: required
+    cases:
+      - { input: {}, expected: the save button stays disabled }
+scenarios:
+  - { id: SC-001, name: send, given: [the form is open], when: [send], then: [sent] }
+`);
+    const md = renderPrd(frame(), [{ file: "t.usecase.yaml", model: form }], [], mergeProfile({ phrases: { uncovered: "{input}: {condition}?" } }));
+    expect(md).toContain("Email address: left blank?");
+    expect(md).not.toContain("email: empty?");
+    expect(md).toMatch(/\| Email address \| boundary \| [^|]*no length limit/);
   });
 
   it("writes a race declaration that names several states and events as one sentence", () => {

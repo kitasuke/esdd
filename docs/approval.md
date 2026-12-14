@@ -32,7 +32,8 @@ documentation are not approved IRs.
 - `<domain>` groups usecases the same way your test scenarios are grouped, so an IR
   and the tests generated from it can be found side by side
 - The step definitions (`<usecase-id>.steps.yaml`, [generation.md](generation.md#step-definitions-and-scenario-files))
-  sit next to the approved IR and are reviewed in the same change
+  sit next to the approved IR. They map the IR to test code, so they are reviewed in the
+  test change, not in the IR-only change ([below](#review-and-merge))
 
 ## The approval record
 
@@ -127,7 +128,8 @@ however small, needs a new approval. Two rules keep the hash meaningful:
   if anything other than the versions in `source` and `source.approval` differs, parse both and
   compare the remaining content. Any real difference (a reordered list, a changed
   value) means you would be committing a version nobody approved — stop. A
-  formatting-only difference may proceed; say so in the change description
+  formatting-only difference may proceed; say so in the change description.
+  `--approved --frozen <draft>` makes this comparison (`approval-binding`)
 
 Count an approval only if all of these hold:
 
@@ -174,7 +176,14 @@ auto-merge documentation changes. Make sure a person merges them — for example
 excluding the approved-IR directory from auto-merge — and that whoever merges checks
 the diff against the approval record.
 
-Prefer committing the approved IR in the same change as the tests generated from it, so
-reviewers check together that the approval record matches the IR and that the tests
-follow the IR faithfully. An IR-only change (no tests to promote yet) is merged by a
-person who checks the diff against the approval record.
+Merge the approved IR on its own, before implementation starts. The approved IR is the
+acceptance criteria: implementation work points at it by usecase id, and tracing test
+results back to it ([trace.md](trace.md)) needs a committed IR to read. An IR that first
+lands together with its tests arrives after the implementation it was meant to guide.
+Whoever merges the IR-only change checks the diff against the approval record. The test
+change that follows cites the merged IR instead of carrying it, so its reviewers check
+that the tests follow the IR faithfully.
+
+Committing the IR in the same change as its tests is fine only when nothing is
+implemented against it before the tests land — for example, tests generated for a
+feature that already exists.

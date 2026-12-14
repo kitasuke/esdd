@@ -4,7 +4,7 @@
 
 import { checkAssumptions } from "./assumptions.ts";
 import { config } from "./config.ts";
-import { findPendingMarker, outcomeTexts, RACE_WINNER_FIRST } from "./text.ts";
+import { findPendingMarker, outcomeTexts, pendingMarkerParts, RACE_WINNER_FIRST } from "./text.ts";
 
 export { findPendingMarker };
 import {
@@ -327,47 +327,51 @@ export interface CheckOptions {
 // "TBD" etc. in outcome / reason / rules.expected when placing an ASSUMPTION makes
 // them machine-visible. warn = a human must resolve them before approval.
 
-function pendingInOutcome(outcome: OutcomeItem[] | undefined): string | undefined {
-  for (const t of outcomeTexts(outcome)) {
-    const marker = findPendingMarker(t);
-    if (marker) return marker;
-  }
-  return undefined;
-}
-
-/** pending: are any unanswered spec-question markers (TBD/TODO/FIXME/UNRESOLVED) left? */
+/**
+ * pending: are any unanswered spec-question markers (TBD/TODO/FIXME/UNRESOLVED) left?
+ * One warning per question: two markers with different ids in one place are two questions, so a
+ * question added where another is already open still raises the count.
+ */
 export function checkPending(model: Model): Finding[] {
   const findings: Finding[] = [];
-  const push = (at: string, marker: string) => {
-    findings.push({
-      level: "warn",
-      check: "pending",
-      message: `${at}: an unanswered spec-question marker (${marker}) remains. Incorporate the spec owner's answer before approving`,
-    });
+  const pushAll = (at: string, texts: string[]) => {
+    const parts = texts.flatMap(pendingMarkerParts);
+    const ids = [...new Set(parts.map((p) => p.id))];
+    if (ids.length >= 2) {
+      for (const id of ids) {
+        const marker = `${parts.find((p) => p.id === id)!.marker}(${id})`;
+        findings.push({
+          level: "warn",
+          check: "pending",
+          message: `${at}: an unanswered spec-question marker (${marker}) remains. Incorporate the spec owner's answer before approving`,
+        });
+      }
+      return;
+    }
+    const marker = texts.map((t) => findPendingMarker(t)).find((m) => m !== undefined);
+    if (marker) {
+      findings.push({
+        level: "warn",
+        check: "pending",
+        message: `${at}: an unanswered spec-question marker (${marker}) remains. Incorporate the spec owner's answer before approving`,
+      });
+    }
   };
-  (model.ir.transitions ?? []).forEach((t, i) => {
-    const m = pendingInOutcome(t.outcome) ?? (t.reason ? findPendingMarker(t.reason) : undefined);
-    if (m) push(`transitions[${i}]`, m);
-  });
-  (model.ir.races ?? []).forEach((r, i) => {
-    const m = pendingInOutcome(r.outcome);
-    if (m) push(`races[${i}]`, m);
-  });
+  (model.ir.transitions ?? []).forEach((t, i) => pushAll(`transitions[${i}]`, [...outcomeTexts(t.outcome), t.reason ?? ""]));
+  (model.ir.races ?? []).forEach((r, i) => pushAll(`races[${i}]`, outcomeTexts(r.outcome)));
   (model.ir.rules ?? []).forEach((rule) => {
-    rule.cases.forEach((c, i) => {
-      const m = typeof c.expected === "string" ? findPendingMarker(c.expected) : undefined;
-      if (m) push(`rules[${rule.id}].cases[${i}]`, m);
-    });
+    rule.cases.forEach((c, i) => pushAll(`rules[${rule.id}].cases[${i}]`, typeof c.expected === "string" ? [c.expected] : []));
   });
   (model.ir.scenarios ?? []).forEach((sc) => {
-    for (const t of sc.then ?? []) {
+    for (const key of ["given", "when", "then"] as const) {
       // a non-string is a structure error reported elsewhere; skip it here instead of throwing
-      if (typeof t !== "string") continue;
-      const m = findPendingMarker(t);
-      if (m) {
-        push(`scenarios[${sc.id}].then`, m);
-        break;
-      }
+      pushAll(`scenarios[${sc.id}].${key}`, (sc[key] ?? []).filter((t): t is string => typeof t === "string"));
+    }
+  });
+  // an na reason can carry an open question too ("never occurs TBD(Q3: confirm with the API team)")
+  (model.ir.inputs ?? []).forEach((inp) => {
+    for (const [cond, reason] of Object.entries(inp.na ?? {})) {
+      if (typeof reason === "string") pushAll(`inputs[${inp.id}].na.${cond}`, [reason]);
     }
   });
   return findings;
@@ -388,6 +392,16 @@ export function inputConditions(model: Model): Map<string, string[]> {
     map.set(inp.id, inp.conditions?.length ? inp.conditions : (defaults[inp.kind] ?? []));
   }
   return map;
+}
+
+/** What a reader calls an input: its label, or its id when it has none */
+export function inputLabel(model: Model, id: string): string {
+  return model.ir.inputs?.find((inp) => inp.id === id)?.label ?? id;
+}
+
+/** What a reader calls an input's condition: its label from condition_labels, or the condition itself */
+export function conditionLabel(model: Model, id: string, condition: string): string {
+  return model.ir.inputs?.find((inp) => inp.id === id)?.condition_labels?.[condition] ?? condition;
 }
 
 function toCoversArray(v: string | string[] | undefined): string[] {
@@ -421,15 +435,17 @@ export function checkInputs(model: Model): Finding[] {
   const findings: Finding[] = [];
   const conds = inputConditions(model);
 
-  // Are the na conditions declared?
+  // Are the na conditions and the labeled conditions declared?
   for (const inp of inputs) {
-    for (const cond of Object.keys(inp.na ?? {})) {
-      if (!(conds.get(inp.id) ?? []).includes(cond)) {
-        findings.push({
-          level: "error",
-          check: "inputs",
-          message: `inputs (${inp.id}): na condition "${cond}" does not exist in this input's condition set (conditions: ${(conds.get(inp.id) ?? []).join(", ")})`,
-        });
+    for (const [field, keys] of [["na", Object.keys(inp.na ?? {})], ["condition_labels", Object.keys(inp.condition_labels ?? {})]] as const) {
+      for (const cond of keys) {
+        if (!(conds.get(inp.id) ?? []).includes(cond)) {
+          findings.push({
+            level: "error",
+            check: "inputs",
+            message: `inputs (${inp.id}): ${field === "na" ? "na" : "condition_labels"} condition "${cond}" does not exist in this input's condition set (conditions: ${(conds.get(inp.id) ?? []).join(", ")})`,
+          });
+        }
       }
     }
   }
@@ -499,11 +515,194 @@ export function checkInputs(model: Model): Finding[] {
   return findings;
 }
 
+const DIRECTION_WORDS = {
+  ordering: ["sort", "ordering", "order by", "paging", "pagination", "page"],
+  ascending: ["ascending", "asc", "oldest first", "smallest first"],
+  descending: ["descending", "desc", "newest first", "largest first"],
+  next: ["next page", "next"],
+  previous: ["previous page", "previous", "prev"],
+};
+
+function directionWords(kind: keyof typeof DIRECTION_WORDS): string[] {
+  return [...DIRECTION_WORDS[kind], ...(config().ruleDirections?.[kind] ?? [])].map((w) => w.toLowerCase());
+}
+
+function mentions(text: string, kind: keyof typeof DIRECTION_WORDS): boolean {
+  const t = text.toLowerCase();
+  return directionWords(kind).some((w) => t.includes(w));
+}
+
+/**
+ * Distinguishing cases: every rule has two cases whose expected differ (a table with one answer cannot tell
+ * its branches apart), and an ordering or paging rule has cases for both directions
+ */
+export function checkRuleCases(model: Model): Finding[] {
+  const findings: Finding[] = [];
+  for (const rule of model.ir.rules ?? []) {
+    const cases = rule.cases ?? [];
+    // A case still waiting for the owner's answer is already on the question list
+    if (cases.some((c) => findPendingMarker(JSON.stringify(c.expected ?? "")) !== undefined)) continue;
+    if (new Set(cases.map((c) => JSON.stringify(c.expected))).size < 2) {
+      findings.push({
+        level: "error",
+        check: "rules",
+        message: `rules[${rule.id}]: needs at least two cases whose expected differ — which input gives the other answer? (with one answer, a test cannot tell the rule's branches apart)`,
+      });
+    }
+    const inputs = cases.map((c) => (typeof c.input === "string" ? c.input : JSON.stringify(c.input ?? "")));
+    if (rule.kind !== "order" && !mentions(`${rule.name ?? ""} ${inputs.join(" ")}`, "ordering")) continue;
+    const both = (a: keyof typeof DIRECTION_WORDS, b: keyof typeof DIRECTION_WORDS) =>
+      inputs.some((t) => mentions(t, a)) && inputs.some((t) => mentions(t, b));
+    if (!both("ascending", "descending") && !both("next", "previous")) {
+      findings.push({
+        level: "error",
+        check: "rules",
+        message: `rules[${rule.id}]: an ordering or paging rule needs cases for both directions (ascending and descending, or the next and the previous page) — what does the other direction show?`,
+      });
+    }
+  }
+  return findings;
+}
+
+const KIND_WORDS: Record<"permission" | "unique", string[]> = {
+  permission: ["permission", "read-only", "read only", "authorized", "authorised", "role"],
+  unique: ["unique", "duplicate", "already exists"],
+};
+
+/** An ASCII word matches whole words only (role, not controller); other scripts have no spaces, so a substring */
+function mentionsWord(text: string, word: string): boolean {
+  if (!/^[\x20-\x7e]+$/.test(word)) return text.includes(word);
+  return new RegExp(`(^|[^a-z0-9])${word.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}($|[^a-z0-9])`).test(text);
+}
+
+function kindWords(kind: "permission" | "unique"): string[] {
+  return [...KIND_WORDS[kind], ...(config().ruleKindWords?.[kind] ?? [])].map((w) => w.toLowerCase());
+}
+
+/**
+ * Rule kinds: where the IR shows that a kind of promise is at stake, a rule of that kind exists or
+ * rule_kinds_na says why none is needed. Declared races mean two actors can act on the same thing at
+ * once, so the spec owes a sentence on what must never come out of it
+ */
+export function checkRuleKinds(model: Model): Finding[] {
+  const findings: Finding[] = [];
+  const declared = new Set((model.ir.rules ?? []).map((r) => r.kind).filter((k) => k !== undefined));
+  const na = model.ir.rule_kinds_na ?? {};
+  // A rule that reads like a server-kept promise but carries no kind is routed as a pure function and tested
+  // at unit, where nothing proves the server keeps it (docs/generation.md "Test layers")
+  for (const rule of model.ir.rules ?? []) {
+    if (rule.kind !== undefined) continue;
+    const text = `${rule.name ?? ""} ${(rule.cases ?? []).map((c) => (typeof c.input === "string" ? c.input : JSON.stringify(c.input ?? ""))).join(" ")}`.toLowerCase();
+    for (const kind of ["permission", "unique"] as const) {
+      if (na[kind] !== undefined) continue;
+      const word = kindWords(kind).find((w) => mentionsWord(text, w));
+      if (word === undefined) continue;
+      findings.push({
+        level: "warn",
+        check: "rule-kinds",
+        message:
+          `rules[${rule.id}] (${rule.name}) reads like a ${kind} promise ("${word}") but has no kind — ` +
+          `mark it kind: ${kind} with its property, so its cases are tested at backend where the server keeps them ` +
+          `(or declare rule_kinds_na.${kind} with why no rule of that kind is needed)`,
+      });
+      break;
+    }
+  }
+  const races = model.ir.races ?? [];
+  if (races.length > 0 && !declared.has("never") && na.never === undefined) {
+    findings.push({
+      level: "warn",
+      check: "rule-kinds",
+      message:
+        `${races.length} race(s) are declared, but no rule of kind never says what must not come out of them — ` +
+        "what must never happen when these events collide? (or declare rule_kinds_na.never with the reason none is needed)",
+    });
+  }
+  return findings;
+}
+
+/** What one run of the checks looked at, and what it cannot see, so a clean result is not read as more than it is */
+export function checkScope(model: Model): { checked: string[]; not_checked: string[] } {
+  const checked: string[] = [];
+  if (model.hasStateMachine) {
+    checked.push(
+      `state machine: ${model.states.size} states × ${model.events.size} events, ${(model.ir.races ?? []).length} race(s) between two events`,
+    );
+  }
+  const inputs = model.ir.inputs ?? [];
+  if (inputs.length > 0) checked.push(`inputs: ${inputs.length}`);
+  const rules = model.ir.rules ?? [];
+  if (rules.length > 0) {
+    const cases = rules.reduce((n, r) => n + (r.cases?.length ?? 0), 0);
+    const kinds = [...new Set(rules.map((r) => r.kind).filter((k) => k !== undefined))];
+    checked.push(`rules: ${rules.length} with ${cases} case(s)${kinds.length > 0 ? `, kinds ${kinds.join(" / ")}` : ""}`);
+  }
+  const server = model.ir.server ?? [];
+  if (server.length > 0) checked.push(`server: ${server.length} sent value(s)`);
+  checked.push(`scenarios: ${(model.ir.scenarios ?? []).length}`);
+  const not_checked = ["the implementation (pass --results to trace tests that ran)", "events of other usecases that share data with this one"];
+  if (model.hasStateMachine) not_checked.push("orders of more than two events");
+  not_checked.push("rule kinds the checker has no signal for (it asks for never when races are declared, and for permission or unique when a rule is worded as one)");
+  if (server.length > 0) not_checked.push("whether every value the change sends has a server entry, and the server lines at the base (need the repository)");
+  return { checked, not_checked };
+}
+
+/** Region: a change to an existing region lists the region's existing states as an axis, read from the implementation */
+export function checkRegion(model: Model): Finding[] {
+  const region = model.ir.region;
+  if (!region) return [];
+  const findings: Finding[] = [];
+  const axis = (model.ir.inputs ?? []).find((i) => i.id === region.axis);
+  if (!axis) {
+    findings.push({
+      level: "error",
+      check: "region",
+      message: `region (${region.name}): inputs has no axis "${region.axis}" — which states does the region show today?`,
+    });
+  } else if ((inputConditions(model).get(axis.id) ?? []).length < 2) {
+    findings.push({
+      level: "error",
+      check: "region",
+      message: `region (${region.name}): axis "${region.axis}" needs the region's existing states as its conditions (at least two)`,
+    });
+  }
+  if (!(model.ir.existing ?? []).some((e) => (e.refs ?? []).some((r) => r.kind === "state"))) {
+    findings.push({
+      level: "error",
+      check: "region",
+      message: `region (${region.name}): existing needs at least one ref of kind state — the line of the implementation that shows each existing state`,
+    });
+  }
+  return findings;
+}
+
+/** Server: each server-side check names an inputs cell, so checkInputs asks for its covers or na */
+export function checkServer(model: Model): Finding[] {
+  const conds = inputConditions(model);
+  return (model.ir.server ?? []).flatMap((e) =>
+    (e.checks ?? []).flatMap((c) => {
+      const [id, cond] = (c.cell ?? "").split("×").map((x) => x.trim());
+      if (id !== undefined && cond !== undefined && (conds.get(id) ?? []).includes(cond)) return [];
+      return [
+        {
+          level: "error" as const,
+          check: "server",
+          message: `server (${e.id}): cell ${c.cell} is not an inputs cell — declare input "${id}" with condition "${cond}", so the client's handling of what the server rejects is asked`,
+        },
+      ];
+    }),
+  );
+}
+
 export function runChecks(model: Model, options: CheckOptions = {}): Finding[] {
   const findings: Finding[] = [];
   findings.push(...checkPending(model));
   findings.push(...checkAssumptions(model));
   findings.push(...checkInputs(model));
+  findings.push(...checkRuleCases(model));
+  findings.push(...checkRuleKinds(model));
+  findings.push(...checkRegion(model));
+  findings.push(...checkServer(model));
   if (model.hasStateMachine) {
     findings.push(...checkDeterminism(model));
     findings.push(...checkExhaustiveness(model));

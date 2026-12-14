@@ -32,7 +32,8 @@ source:
 `sources` lists what else the IR was converted from besides `source.spec`: design docs, design
 files, the implementation in mode B (its repository and commit). Each entry needs `spec` (a link,
 not listed twice and not the same as `source.spec`); `version` and `label` (what the digest calls
-it) are optional in a draft. An approved IR needs a `version` for every entry, because an edit to
+it) are optional in a draft. Label a design doc `design doc` (or `design doc: <name>`): the PRD check
+compares those entries with the frame's `design_docs` ([prd.md](prd.md#what-is-checked)). An approved IR needs a `version` for every entry, because an edit to
 any source voids the approval ([approval.md](approval.md#binding-the-approval-to-one-exact-ir)).
 `states`, `events` and `transitions` are declared together or not at all, and
 `initial` is required whenever `states` is present.
@@ -82,6 +83,21 @@ rejected, the network drops), its failure is another event of the same actor —
 Giving the failure to `system` makes the checker ask how the action races its own failure, which cannot
 happen. Keep `system` for what happens with nobody acting: a timer running out, an expiry.
 
+**A decision another part makes is its own step.** The rule above is for a failure that is part of
+the action: the action and its failure leave the same state, so they share the actor. When the action
+hands a decision to another part (a check, a lookup, a validation on the server) and the user can see
+it pending or act while it runs, split it: the customer's `tap_checkout` leads to a `CHECKING` state,
+and the server's `checkout_allowed`, `checkout_refused` and `check_failed` leave it. These events leave
+`CHECKING`, not the state `tap_checkout` leaves, so they race only what the user can do while the
+check runs (go back, press again), never the action that started them. Folding the answer into the
+user's event (`tap_checkout_refused` by the customer) hides who decides, the moment the decision can
+fail, and what the user can do while it runs, and leaves no event for the part that owns the decision
+to back in its design doc ([pdd.md](pdd.md#writing-a-design-doc)). When nothing is observable between
+the action and its answer, keep the same-actor failure event. When different parts decide different
+reasons for the same outcome (an area check owned by one service, a carrier restriction owned by
+another), give each reason its own event or condition, so each design doc can name the cells it backs.
+The outcome stays what the user sees; the event only says who answered and what.
+
 A state the usecase leaves and comes back to (the app in the background, another screen on top)
 needs one `to` for the return event. When where the user lands depends on the state they left
 from — playing resumes, an error stays an error — do not duplicate the state per origin
@@ -101,7 +117,8 @@ inventing a more natural-looking one.
 
 `races` pairs events of different actors. The same event arriving twice (a double press, two people doing
 the same thing at once) is not a race between two events; write it as a rule with one case per way it can
-arrive ([scenarios / rules](#scenarios--rules)), with what the user sees as `expected`.
+arrive ([scenarios / rules](#scenarios--rules)), with what the user sees as `expected`. The checker rejects a
+race that names one event twice or two events of the same actor.
 
 One answer often settles many races ("the operator's cancel wins over whatever the driver does, in any
 state"), so one declaration can cover them. `state` may list states, and `between` may name one event,
@@ -133,7 +150,8 @@ one terminal state.
 
 Checker checks: exhaustiveness (every cell declared) / determinism (no duplicates) /
 terminals (no transition leaves a terminal state) / reachability / escapability / race
-declaration obligation / path validity / transition coverage. `--suggest-paths` proposes
+declaration obligation / path validity / transition coverage / rule kinds (a `never` rule, or
+the reason none is needed, once races are declared — [Rule kinds](#rule-kinds)). `--suggest-paths` proposes
 scenario paths that exercise uncovered transitions.
 
 ### Outcome items — plain or structured
@@ -180,7 +198,15 @@ inputs:
     kind: field
     conditions: [empty, malformed, boundary]   # the condition set can be overridden
     na: { boundary: "fixed 7 digits, so no boundary exists" }
+    label: Postal code                         # optional: what a reader calls the input
+    condition_labels: { malformed: not 7 digits }  # optional: what a reader calls a condition
 ```
+
+`label` and `condition_labels` are the input-axis counterpart of a state's or event's `label`:
+optional, and used wherever the IR is rendered for a reader (the questions for uncovered cells, the
+rendered PRD's input table, the digest), with the id or the condition shown where none is given.
+Covers, checks and traces keep using the ids. A `condition_labels` key must be one of the input's
+conditions, like an `na` key.
 
 The default conditions cover only edge cases: the valid-value happy path is owned by
 the scenarios. `required: true` on an input is optional metadata; the checker does not
@@ -205,6 +231,99 @@ literal keys in [bindings](bindings.md) are spec-vocabulary ids (in the spec's l
 keep its own vocabulary. Bindings event keys name IR events: in states mode they are the
 ASCII event ids; in form mode, which has no IR events, they are spec vocabulary too.
 
+### Existing region — the states a change joins (mode B)
+
+When a change adds an element to an existing region of a screen (a card, a dialog, a row of a
+list) or alters one, the new element must say what it shows in every state the region already
+shows: loading, a failed fetch, an unknown value, no permission, empty. A spec usually describes
+only the new element, so these cells are the ones nobody decides. Read the region's states from the
+implementation and declare them as an input axis, then name the region:
+
+```yaml
+region: { name: the contract card, axis: contract fetch }
+
+inputs:
+  - id: contract fetch
+    kind: option
+    conditions: [loaded, failed, none]   # the states the card shows today, read from the code
+
+assumptions:
+  - id: B1
+    question: When the contract fetch fails, what does the new account-manager row show?
+    proposal: '"Unknown", like the card's other rows'
+    basis: "<base>:src/ContractCard.tsx:40 shows every row as Unknown when the fetch fails"
+```
+
+Every rule case of the new element then covers a cell of that axis, so an undecided
+new element × existing state is an uncovered cell, and the checker asks it. The states are
+code-derived facts, so the mode B obligation applies ([pipeline.md](pipeline.md#input-modes--who-answers-the-questions)):
+each existing behavior is an assumption with the line as its basis, and the new element's behavior
+the spec does not state is a reverse question. A region that is itself a state machine may use
+states and events instead.
+
+The checker (`region`) requires the axis to exist with at least two conditions, and at least one
+`existing` ref of kind `state` (the line that renders a state). It cannot tell whether the axis
+lists every state; that is the reviewer's job, as with any input.
+
+### existing — the contracts a change touches
+
+A change also alters the meaning of things already written: a function whose condition narrows,
+a comment that describes the old rule, a test title that names the old state, an assertion that
+counts rows. Tests that name the IR's scenarios do not see them, and an author who writes tests
+without reading the implementation cannot find them. List them in the IR, read from the code:
+
+```yaml
+existing:
+  - id: EXIST-001
+    concept: the number of empty markers on the card   # what the change alters
+    terms: ["—", toHaveCount]                          # words that find more lines bound to it
+    refs:
+      - kind: test-title          # state | identifier | comment | test-title | assertion
+        at: src/card.test.ts:120  # <file>:<line> at the base revision
+        text: shows no contract and no invoice
+        decision: update          # update: this change edits it / keep: it stays, with the reason
+        reason: the new row adds a third marker, so the title names it too
+```
+
+- One entry per concept the change alters (a state the new element joins, the range of a
+  decision, a count, a name). Its refs are every identifier, doc comment, test title and counting
+  assertion bound to it; search the changed area and its shared parent with the terms
+- After writing the change, verify the list against the diff: every `update` line changed, and a
+  search of the terms in the changed directories finds nothing the refs do not list (add each hit
+  as `update` or as `keep` with its reason). A frozen author's suite is given the test-title and
+  assertion refs, so it knows which existing tests the change moves; the generator edits them
+- The checker checks the shape (`structure`); verifying refs against the base revision and the
+  diff needs the repository, so it belongs to the generation tooling
+
+### server — the checks behind what a change sends
+
+A client change that sends a value to an API (a URL parameter passed as a query variable, a form
+field in a mutation input) is answered by server code the client tests never run: fakes return
+canned data and do not repeat the server's input checks. A value the server rejects (an untrimmed
+blank, an unknown enum, a malformed id) then reaches production as an error screen. List, for each
+variable or input field the change sends, the handler that receives it and every check on that
+value, read from the server code at the base revision:
+
+```yaml
+server:
+  - id: SERVER-001
+    sends: Products.category          # <operation>.<variable>[.<input field>]
+    resolver: { at: api/products/resolver.go:88, text: requireNonEmpty(category) }
+    checks:                           # [] when the handler checks nothing
+      - kind: trim-non-empty          # trim-non-empty | enum | format | other
+        at: api/products/params.go:68
+        text: strings.TrimSpace(raw)
+        cell: category×blank          # the inputs cell this check decides
+```
+
+- Each check's `cell` is an input × condition of `inputs`, so it needs `covers` or `na` like any
+  other cell: the client either handles the value the server rejects, or says why it cannot arrive
+- Every variable or field the diff touches needs an entry; a send with no entry is a server fact
+  nobody read
+- The checker checks the shape (`structure`) and that each cell is a declared input condition
+  (`server`); matching the diff's sends to entries and verifying `at` against the base revision
+  need the repository, so like `existing` they belong to the generation tooling
+
 ## scenarios / rules
 
 ```yaml
@@ -221,6 +340,15 @@ scenarios:
     given: ["the settings screen is open"]
     when: ['enter "a@example.com" as the email address', "save"]
     then: ['"Your email address has been updated" is shown']  # observable results only, as literals
+  # form mode with steps: each action with the results that follow it
+  - id: SC-003
+    name: changing the email address twice
+    given: ["the settings screen is open"]
+    steps:
+      - when: 'enter "a@example.com" as the email address and save'
+        then: ['"Your email address has been updated" is shown']
+      - when: 'enter "b@example.com" as the email address and save'
+        then: ['the email address field shows "b@example.com"']
 rules:
   - id: RULE-001
     name: cancellation fee
@@ -238,6 +366,11 @@ rules:
   condition), constraints as error scenarios plus boundary cases, and settings options
   as rules. Restate internal behavior such as asynchrony or idempotency as something
   observable in a rule, and put postconditions in each scenario's `then`
+- **`steps` keeps each result next to the action it follows.** A scenario whose results come
+  after different actions writes `steps` (each a `when` and its `then`) instead of `when` /
+  `then`. The checker reads it as `when` and `then` in order, so tests and step definitions see
+  the same text, and the checklist renders each result under its step. Writing both is an error, and so is a
+  step key other than `when` and `then` (a misspelled `then` would drop its results)
 - A plain YAML scalar that contains `: ` (a colon followed by a space) is read as a key, and the
   parse fails or silently changes shape. Prose in another language can carry such a colon in the
   middle of a sentence; quote the whole string, or use a different punctuation mark
@@ -253,6 +386,78 @@ rules:
 - The checker tracks `TBD` / `TODO` / `FIXME` / `UNRESOLVED` as pending warns — in
   transition and race outcomes, transition reasons, rule case `expected` and scenario
   `then`. Zero warns = every question answered, which is the approval condition
+- **Every decision is a rule.** Classification (an enum or an error kind mapped to what is
+  shown), building the values a request sends, and mapping a state to its display go in `rules`
+  with a case table, even when the spec does not write them as a table. Rules become pure
+  functions with unit tests ([generation.md](generation.md#product-code)), so no decision stays
+  inline in a component
+- **Cases that tell branches apart.** Every rule has at least two cases whose `expected` differ;
+  a table with one answer cannot tell its branches apart (the checker's `rules`). An ordering or
+  paging rule has cases for both directions — ascending and descending, or the next and the
+  previous page (the checker finds these rules by their words; a project adds its own words in
+  the config). Fixtures come from the cases: each test's data holds at least two items that
+  differ in what the test asserts, and enum values are the ones the server's code returns
+- **Order records that can share a time.** A list ordered by time, where one write can create
+  two records with the same time (an activity ends and the next one starts), needs a rule that
+  orders them; otherwise the order falls to ids or keys, and the screen can show the later step
+  above the earlier one. When the spec does not say, it is a question
+
+### Rule kinds
+
+Most rules are decisions: a case table that maps an input to what is shown. Some rules are
+promises that hold whatever happens, and a case table alone hides which. `kind` names the
+promise and `property` states it in one sentence; the cases stay examples of it:
+
+```yaml
+rules:
+  - id: RULE-002
+    name: a canceled order is never handed over
+    kind: never        # never / eventually / limit / unique / order / permission
+    property: "an order never ends both canceled and handed over"
+    cases:
+      - { input: "cancel commits before pack", expected: "the order is canceled; packing shows a \"Canceled\" notice" }
+      - { input: "hand_over commits before cancel", expected: "the cancellation is rejected and the returns flow is offered" }
+rule_kinds_na:
+  eventually: "no step waits on another actor"   # a kind this usecase needs no rule for, and why
+```
+
+| kind | the promise | its cases are tested at |
+| --- | --- | --- |
+| `never` | something must not happen (two holders of one thing, a state after an end) | backend |
+| `eventually` | something must end up happening (a request is answered or expires) | backend |
+| `limit` | a bound (at most, at least, until) | unit |
+| `unique` | no two of something | backend |
+| `order` | a sequence or a sort order; gets the both-directions check above | unit |
+| `permission` | who may do something | backend |
+
+`never`, `eventually`, `unique` and `permission` are promises only the server can keep (mutual
+exclusion, expiry, a constraint, access control), so their cases are backend tests against a real
+database and there is no client pure function for them; a rule without a kind, `limit` and `order`
+stay pure functions with unit tests ([generation.md](generation.md#test-layers--route-each-scenario-to-the-cheapest-layer-that-can-catch-it)).
+A limit or an order the server applies (a capped query, a sorted page) is also confirmed at backend,
+through the scenario that reads it.
+
+- The property is what the approver reads: the digest shows it under the rule, so the owner
+  approves the sentence, not only the examples. A later step that turns the property into a
+  check (a property-based test, a model checker) has to show its translation next to this
+  sentence for approval
+- The checker asks for a kind only where the IR shows it is at stake. Today there are two signals,
+  both warns, so they land on the question list:
+  - declared races mean two actors can act on the same thing at once, so a rule of kind `never`
+    or `rule_kinds_na.never` + reason is asked for
+  - a rule with no kind whose name or case inputs use a permission word (`permission`, `role`,
+    `read-only`, …) or a uniqueness word (`unique`, `duplicate`, …) is asked for `kind:
+    permission` / `kind: unique`, or `rule_kinds_na` for that kind. Without the kind the rule is
+    routed as a pure function and tested at unit, where nothing proves the server keeps it. A
+    team that writes rules in another language adds its words in the configuration
+    (`ruleKindWords`); English words match whole, other scripts as substrings
+  For `eventually`, `limit` and `order` there is no such signal (an ordering rule is caught by the
+  rules check's direction words), and the review asks for them in prose
+- `rule_kinds_na` is the rule-kinds counterpart of an input's `na`: a stance, with the reason
+- Read the property against the cases: every operation or condition the sentence names
+  needs at least one case. A property that says "even when pack or hand-over arrives at the
+  same time" with cases for pack only leaves hand-over undecided on screen,
+  which is a question, not something a test plan or a generator may fill in
 
 ## Assumptions and the question list
 

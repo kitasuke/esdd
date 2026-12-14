@@ -81,6 +81,16 @@ npm run check -- examples/order-cancel.usecase.yaml --questions --profile exampl
 npm run check -- --prd examples/order-cancel.prd.yaml
 npm run check -- --prd examples/order-cancel.prd.yaml --profile examples/prd-profile.yaml --render
 
+# a design doc: its behavior table and open points against the IRs it folds into
+npm run check -- --design examples/order-cancel.design-authored.md examples/order-cancel.design-authored.usecase.yaml
+
+# a design doc review: the concerns table filled from the doc under review
+npm run check -- --concerns examples/order-cancel.design-review.md
+
+# a test plan: the test decisions the method leaves open, then the checklist (method routing + decisions)
+npm run check -- examples/order-cancel.usecase.yaml --plan examples/order-cancel.plan.yaml --trace examples/order-cancel.trace.yaml
+npm run check -- examples/order-cancel.usecase.yaml --plan examples/order-cancel.plan.yaml --trace examples/order-cancel.trace.yaml --checklist
+
 npm test
 ```
 
@@ -88,7 +98,10 @@ npm test
 
 Every check is a plain graph traversal over the declared format; there is no model
 checker. The format is designed so the checks are trivial, and each failure message is
-phrased as a question for the author and the spec owner.
+phrased as a question for the author and the spec owner. Each run also prints what it
+looked at and what it cannot see (`checked:` / `not checked:`, and `scope` in `--json`), so
+a clean result is not read as more than it is: it says nothing about the implementation,
+other usecases, or orders of more than two events.
 
 **UseCase IR** (`docs/usecase-ir.md`):
 
@@ -102,7 +115,11 @@ phrased as a question for the author and the spec owner.
 | race obligation | if events of different actors are both possible in a state, a `races` winner declaration is required (one of the two events, or `first` when arrival order decides) |
 | path validity / coverage | every scenario `path` is executable, and every transition is exercised by a scenario |
 | input axis matrix | every `inputs` field/option × condition cell takes a stance via `covers` or `na` + reason |
-| pending | tracks unanswered markers such as `TBD` / `TODO` as warns |
+| rules | every rule has two cases whose `expected` differ, and an ordering or paging rule (found by its words, or `kind: order`) has cases for both directions (rules whose cases still wait on a `TBD` are skipped) |
+| rule kinds | a rule's `kind` is known and comes with its `property` sentence; when races are declared, a rule of kind `never` or `rule_kinds_na.never` + reason is asked for, and a rule with no kind worded as a permission or uniqueness promise is asked for that kind (warns) |
+| region | an IR that names an existing `region` lists its states as an input axis (two conditions or more) and has an `existing` ref of kind `state` |
+| server | each `server` check names a declared inputs cell, so `inputs` asks for its covers or na |
+| pending | tracks unanswered markers such as `TBD` / `TODO` as warns, one per question: markers with different ids in one place are counted apart, and an input's `na` reasons are read too |
 
 **bindings** (`docs/bindings.md`):
 
@@ -118,8 +135,17 @@ phrased as a question for the author and the spec owner.
 | Check | What it enforces |
 | --- | --- |
 | schema | each phrase maps to exactly one kind of call (a screen method, a fixture, an assertion) or to an `unresolved` reason |
-| coverage | **every IR event, given, outcome and rule case** resolves, and no definition names something the IR lacks |
+| coverage | **every IR event, given, outcome and rule case** resolves (except the cases of a server-kept rule, which are backend tests), and no definition names something the IR lacks |
 | unresolved / given-state | outcomes that cannot be asserted yet and givens that disagree with the path, as warns for the question list |
+
+**test plan** (`docs/test-plan.md`):
+
+| Check | What it enforces |
+| --- | --- |
+| decisions only | the method's routing is derived from the IR (every scenario at integration, critical ones at E2E, rule cases at unit or backend, races at backend and integration); a plan case must add a decision or a layer the method allows, never restate behavior, and a manual case says why no automated layer can observe it |
+| one place per fact | a node that gets no test is declared in trace.yaml's `untested`, and an impacted surface is a routing work item; the plan names them and does not repeat them |
+| coverage | a node left with no layer after `omitted_layers` gets a case or an `untested` declaration, a critical scenario keeps E2E or a manual case, and every impact entry has a case |
+| traceability | the plan names the IR version it was decided against (`plan-stale`), and with `--results … --plan` every layer it resolved for a node, manual runs included, has a result at that layer (`trace-plan`) |
 
 ## Why literal_coverage
 
@@ -152,8 +178,9 @@ confidence. See [docs/generation.md](docs/generation.md#what-a-project-provides)
 ## Documentation
 
 - [docs/pipeline.md](docs/pipeline.md) — the pipeline: the single approval point, the
-  two phases (drift detection vs co-generation), input modes, running review rounds
-  (questions and severity, proposed answers, accept-by-default assumptions, bulk overrides, the answer ledger), diff-editability, and target IRs
+  two phases (drift detection vs co-generation), input modes, running review rounds (writing the
+  questions, collecting the answers, severity, accept-by-default assumptions, the scope of a
+  proposal), diff-editability, and target IRs
 - [docs/usecase-ir.md](docs/usecase-ir.md) — the UseCase IR format and its authoring modes
 - [docs/prd.md](docs/prd.md) — writing the PRD itself from the IRs: the PRD frame (problem, users,
   goals with metrics, non-goals), its checks, the rendered PRD (EARS-style requirements, acceptance
@@ -161,25 +188,40 @@ confidence. See [docs/generation.md](docs/generation.md#what-a-project-provides)
 - [docs/pdd.md](docs/pdd.md) — design docs: what in a design doc is spec, how API/DB constraints map
   to IR rules, inputs and cases, comments and open threads as questions, disagreements (with the PRD,
   within the doc, with the implementation), and design-doc versions in approval freshness; plus
-  writing a design doc whose constraints carry their observable consequences
+  writing a design doc whose constraints carry their observable consequences; `--design` checks the
+  behavior table and the open points of a written one
 - [docs/bindings.md](docs/bindings.md) — the bindings (locator/literal contract) format
-- [docs/generation.md](docs/generation.md) — generation-side rules and principles (the
-  IR-to-code conversion rules for tests and product code, step definitions and scenario files, test layers incl. mobile,
-  acceptance-first with declaration-only stubs, semantic drivers, the graph walk, pattern registries,
-  generation decision records, test data and side effects, tests ahead of the implementation,
-  mechanism scenarios for bug tickets, no false greens, visual evidence, handling Red).
+- [docs/generation.md](docs/generation.md) — generation-side rules: test layers (incl. mobile), the
+  IR-to-code conversion for tests and product code (step definitions and scenario files), test data
+  and side effects, tests ahead of the implementation, acceptance-first,
+  semantic drivers, the graph walk, pattern registries and decision records, bug tickets, no
+  false greens, visual evidence, and handling Red.
   [examples/order-cancel.generated/](examples/order-cancel.generated/) is a worked example, produced from
   the IR, its bindings, its step definitions and a pattern registry by the example generator in [examples/generator/](examples/generator/)
+- [docs/routing.md](docs/routing.md) — routing: which platforms (server, generated client code, each
+  client) a change has work on, in what order and on what evidence, before anything is generated;
+  `--routing` checks the routing file
+- [docs/test-plan.md](docs/test-plan.md) — the test plan: only the test decisions the method leaves
+  open (priority, environment, manual cases, left-out layers, impact); `--plan` checks it and
+  `--checklist` renders the method's routing with those decisions, manual steps rendered from the IR
+- [docs/runs.md](docs/runs.md) — operating generation runs: which steps wait for which, what runs
+  locally and what in CI, and measuring the generator (marking generated changes, blind trials,
+  a regression set)
+- [docs/checks.md](docs/checks.md) — the check register: every check the checker reports, and the reason it exists
 - [docs/approval.md](docs/approval.md) — approved IRs: the approval record, `--approved`, what the
   approver reads (`--digest` and the diff from the last approval), binding the approval to one exact IR,
   sending an approval back, partial approval, and order-preserving updates
 - [docs/trace.md](docs/trace.md) — the behavior trace: cross-checks that every IR node
-  is confirmed by a test that actually ran (`--results`), with negative-control records
+  is confirmed by a test that actually ran (`--results`), with negative-control records; and tag
+  coverage (`--tags`, or `--tag-map` when the IR is not committed), which checks from the test
+  sources alone that every scenario and rule case is named by a test, before anything runs
 
 ## Skills
 
-[skills/](skills/) holds agent skills that run the method: [pdd-review](skills/pdd-review/SKILL.md)
-and [pdd-author](skills/pdd-author/SKILL.md). They are thin; the method stays in `docs/`.
+[skills/](skills/) holds agent skills that run the method: [prd-review](skills/prd-review/SKILL.md),
+[pdd-review](skills/pdd-review/SKILL.md), [prd-author](skills/prd-author/SKILL.md),
+[pdd-author](skills/pdd-author/SKILL.md) and [test-plan](skills/test-plan/SKILL.md). They are thin; the method stays in `docs/`.
+[skills/README.md](skills/README.md) says how they call each other.
 
 ## Single-file build
 
@@ -204,7 +246,10 @@ A project narrows or extends the checker without forking it: pass a TypeScript m
 | `actors` | closes the actor vocabulary; an event with another actor is a structure error |
 | `inputConditions` | the default condition sets per input kind (`field` / `option`), in the team's words |
 | `pendingMarkers` | more markers that count as unanswered, besides `TBD` / `TODO` / `FIXME` / `UNRESOLVED` |
+| `ruleKindWords` | more words that mark a rule as a `permission` or `unique` promise, in the team's language ([docs/usecase-ir.md](docs/usecase-ir.md#rule-kinds)) |
+| `routing` | platform names of a routing file: all platforms, the server and client ones, the verification one ([docs/routing.md](docs/routing.md#configuration)) |
 | `platforms` | bindings platforms besides `web`, by name ([docs/bindings.md](docs/bindings.md#extending-platform-profiles)) |
+| `designDocLabels` | the label prefixes that mark a `source.sources` entry as a design doc (default `design doc`), for the PRD check `prd-design-docs` |
 | `digest` | the approval digest's fixed words (`DigestLabels` in `src/digest.ts`), for approvers who read another language |
 
 [examples/esdd.config.ts](examples/esdd.config.ts) uses every field. A project that copies `src/` into

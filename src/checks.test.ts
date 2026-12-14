@@ -341,6 +341,71 @@ rules:
     expect(pending[0]!.message).toContain("rules[RULE-001].cases[0]");
   });
 
+  it("a marker in a scenario's given or when produces a pending warn per key", () => {
+    const src = `
+usecase: UC-TEST-007
+name: Unanswered question test
+source: { spec: "https://example.com" }
+scenarios:
+  - id: SC-001
+    name: form submission
+    given: [the form is open, "TBD: which role opens it"]
+    when: ["submit (TBD: by button or Enter)"]
+    then: [the completion screen is shown]
+`;
+    const pending = check(src).filter((f) => f.check === "pending");
+    expect(pending.map((f) => f.message.split(":")[0])).toEqual(["scenarios[SC-001].given", "scenarios[SC-001].when"]);
+  });
+
+  it("two questions in one place give a pending warn each, so a question added next to an open one is counted", () => {
+    const src = `
+usecase: UC-TEST-007
+name: Unanswered question test
+source: { spec: "https://example.com" }
+scenarios:
+  - id: SC-001
+    name: form submission
+    given: [the form is open]
+    when: [submit]
+    then: [the completion screen is shown]
+rules:
+  - id: RULE-001
+    name: option behavior
+    cases:
+      - { input: { notify: true }, expected: "TBD(Q1: who is notified (the owner or all)) TBD(Q2: is a toast shown?)" }
+      - { input: { notify: false }, expected: "TBD(Q3: what shows) and TBD(Q3: for how long)" }
+`;
+    const pending = check(src).filter((f) => f.check === "pending").map((f) => f.message.split(" remains")[0]);
+    expect(pending).toEqual([
+      "rules[RULE-001].cases[0]: an unanswered spec-question marker (TBD(Q1))",
+      "rules[RULE-001].cases[0]: an unanswered spec-question marker (TBD(Q2))",
+      // one id twice is one question with two parts
+      "rules[RULE-001].cases[1]: an unanswered spec-question marker (TBD)",
+    ]);
+  });
+
+  it("a marker in an input's na reason produces a pending warn", () => {
+    const src = `
+usecase: UC-TEST-007
+name: Unanswered question test
+source: { spec: "https://example.com" }
+inputs:
+  - id: qty
+    kind: field
+    conditions: [increase, decrease]
+    na: { decrease: "the quantity is always 1 TBD(Q4: can it be lowered?)" }
+scenarios:
+  - id: SC-001
+    name: raise the quantity
+    covers: ["qty×increase"]
+    given: [one item in the cart]
+    when: [press plus]
+    then: [the quantity is 2]
+`;
+    const pending = check(src).filter((f) => f.check === "pending").map((f) => f.message.split(":")[0]);
+    expect(pending).toEqual(["inputs[qty].na.decrease"]);
+  });
+
   it("no markers means no pending findings", () => {
     const findings = check(readFileSync(PILOT, "utf8"));
     expect(findings.filter((f) => f.check === "pending")).toEqual([]);
@@ -428,6 +493,35 @@ rules:
     const errors = errorsOf(check(src), "inputs").map((f) => f.message);
     expect(errors.some((m) => m.includes('condition "emtpy"'))).toBe(true);
     expect(errors.some((m) => m.includes("not declared in inputs: custmer"))).toBe(true);
+  });
+
+  it("checks input labels: text only, and condition labels only for declared conditions", () => {
+    const src = (inputs: string) => `
+usecase: UC-TEST-011
+name: Input label test
+source: { spec: "https://example.com" }
+inputs:
+${inputs}
+scenarios:
+  - id: SC-001
+    name: happy path
+    given: [the form is open]
+    when: [submit]
+    then: [completes]
+rules:
+  - id: RULE-001
+    name: validation
+    cases:
+      - { input: {}, expected: shows an error, covers: customer×empty }
+      - { input: {}, expected: shows the limit, covers: customer×boundary }
+`;
+    expect(errorsOf(check(src("  - { id: customer, kind: field, label: Customer name, condition_labels: { empty: left blank } }")))).toEqual([]);
+    expect(errorsOf(check(src("  - { id: customer, kind: field, label: \"\" }"))).map((f) => f.message)).toContain(
+      "inputs[0] (customer): label must be non-empty text",
+    );
+    expect(errorsOf(check(src("  - { id: customer, kind: field, condition_labels: { emtpy: left blank } }")), "inputs").map((f) => f.message)).toEqual([
+      'inputs (customer): condition_labels condition "emtpy" does not exist in this input\'s condition set (conditions: empty, boundary)',
+    ]);
   });
 
   it("use cases without a state machine require given/when/then", () => {
@@ -610,9 +704,130 @@ ${thenLine}
     name: range
     cases:
       - { input: 1, expected: [1, 200] }
+      - { input: 2, expected: [2, 300] }
 `);
     for (const src of [block, quoted, separate, numbers]) {
       expect(errorsOf(check(src))).toEqual([]);
     }
+  });
+});
+
+describe("checks that reject a malformed IR", () => {
+  const RACE = (race: string) =>
+    MINIMAL.replace("scenarios:", `races:\n  - ${race}\nscenarios:`);
+
+  it("terminals: reports an outgoing transition from a terminal state", () => {
+    const src = MINIMAL.replace(
+      "scenarios:",
+      `  - { from: B, on: go, to: A, outcome: ["back to A"] }
+scenarios:`,
+    );
+    expect(errorsOf(check(src), "terminals").map((f) => f.message)).toEqual([
+      expect.stringContaining("B is terminal but has an outgoing transition (on: go)"),
+    ]);
+  });
+
+  it("escapability: reports an IR without a terminal state", () => {
+    const src = MINIMAL.replace("{ id: B, terminal: true }", "{ id: B }");
+    expect(errorsOf(check(src), "escapability").map((f) => f.message)).toContain(
+      "there is no terminal state. At least one terminal state is required",
+    );
+  });
+
+  it("races: reports an undefined state", () => {
+    const src = RACE(`{ state: NOPE, between: [go, nope], winner: go, outcome: ["x"] }`);
+    expect(errorsOf(check(src), "races").map((f) => f.message)).toContainEqual(
+      expect.stringContaining("undefined state: NOPE"),
+    );
+  });
+
+  it("races: rejects the same event twice, and two events of one actor", () => {
+    const twoOperatorEvents = (race: string) =>
+      RACE(race).replace("  - { id: go, actor: operator }", "  - { id: go, actor: operator }\n  - { id: hold, actor: operator }");
+    const structure = (src: string) => parseIR(src).findings.filter((f) => f.check === "structure").map((f) => f.message);
+    expect(structure(twoOperatorEvents(`{ state: A, between: [go, go], winner: go, outcome: ["x"] }`))).toEqual([
+      "races[0]: between names go twice; the same event arriving twice is a rule with a case per way it arrives, not a race",
+    ]);
+    expect(structure(twoOperatorEvents(`{ state: A, between: [go, hold], winner: go, outcome: ["x"] }`))).toEqual([
+      "races[0]: go and hold are both operator's; a race is between events of different actors",
+    ]);
+  });
+
+  it("races: reports an undefined event", () => {
+    const src = RACE(`{ state: A, between: [go, nope], winner: go, outcome: ["x"] }`);
+    expect(errorsOf(check(src), "races").map((f) => f.message)).toContainEqual(
+      expect.stringContaining("undefined event: nope"),
+    );
+  });
+
+  it("races: warns when an event is not a transition from the state", () => {
+    const src = MINIMAL.replace(
+      "events:",
+      `events:
+  - { id: stop, actor: staff }`,
+    ).replace(
+      "scenarios:",
+      `  - { from: A, on: stop, impossible: true, reason: stop does not apply to A }
+  - { from: B, on: stop, impossible: true, reason: B is terminal }
+races:
+  - { state: A, between: [go, stop], winner: go, outcome: ["reaches B"] }
+scenarios:`,
+    );
+    const warns = check(src).filter((f) => f.level === "warn" && f.check === "races");
+    expect(warns.map((f) => f.message)).toEqual([
+      expect.stringContaining("stop is not defined as a transition from A (no race can occur)"),
+    ]);
+  });
+
+  it("paths: reports a path that references an undefined event", () => {
+    const src = MINIMAL.replace("path: [go]", "path: [nope]");
+    expect(errorsOf(check(src), "paths").map((f) => f.message)).toContainEqual(
+      expect.stringContaining("SC-001: path[0] references an undefined event: nope"),
+    );
+  });
+
+  it("vocabulary: reports an observation missing from the registry", () => {
+    const src = MINIMAL.replace(`outcome: ["reaches B"]`, `outcome: [{ observation: b_shown }]`);
+    const { model } = parseIR(src);
+    expect(model).toBeDefined();
+    expect(errorsOf(runChecks(model!, { observationNames: new Set(["b_shown"]) }), "vocabulary")).toEqual([]);
+    expect(errorsOf(runChecks(model!, { observationNames: new Set(["other"]) }), "vocabulary").map((f) => f.message)).toEqual([
+      expect.stringContaining('observation "b_shown" does not exist in the observations registry'),
+    ]);
+  });
+
+  const INPUTS = (covers: string, na = "") => `
+usecase: UC-TEST-012
+name: Input axis test
+source: { spec: "https://example.com" }
+inputs:
+  - id: customer
+    kind: field${na}
+scenarios:
+  - id: SC-001
+    name: happy path
+    given: [the form is open]
+    when: [submit]
+    then: [completes]
+rules:
+  - id: RULE-001
+    name: validation
+    cases:
+      - { input: {}, expected: shows an error, covers: ${covers} }
+      - { input: {}, expected: accepts it, covers: customer×boundary }
+`;
+
+  it("inputs: reports covers that are not in <inputId>×<condition> form", () => {
+    expect(errorsOf(check(INPUTS("customer-empty")), "inputs").map((f) => f.message)).toContainEqual(
+      expect.stringContaining('covers must use the "<inputId>×<condition>" cell syntax: "customer-empty"'),
+    );
+  });
+
+  it("inputs: warns when a cell has both an na reason and covers", () => {
+    const src = INPUTS("customer×empty", "\n    na:\n      empty: the field is prefilled");
+    const warns = check(src).filter((f) => f.level === "warn" && f.check === "inputs");
+    expect(warns.map((f) => f.message)).toEqual([
+      expect.stringContaining("customer×empty: has both an na declaration and covers"),
+    ]);
   });
 });

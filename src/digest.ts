@@ -5,7 +5,7 @@
 // assumptions, coverage) can actually be read. It is deterministic, so diffing it against the
 // previous approval's digest shows exactly what a re-approval changes (docs/approval.md).
 
-import { inputConditions } from "./checks.ts";
+import { conditionLabel, inputConditions, inputLabel } from "./checks.ts";
 import { config } from "./config.ts";
 import { RACE_WINNER_FIRST, outcomeTexts } from "./text.ts";
 import { type Model, type OutcomeItem, cellKey } from "./types.ts";
@@ -36,6 +36,8 @@ export interface DigestLabels {
   not_applicable: string;
   not_covered: string;
   rules: string;
+  /** Placeholders: {kind} {property} */
+  rule_property: string;
   scenarios: string;
   path: string;
   given: string;
@@ -69,6 +71,7 @@ export const DEFAULT_DIGEST_LABELS: DigestLabels = {
   not_applicable: "not applicable",
   not_covered: "not covered",
   rules: "Rules",
+  rule_property: "{kind}: {property}",
   scenarios: "Scenarios",
   path: "path",
   given: "given",
@@ -173,7 +176,7 @@ function inputsSection(model: Model): string[] {
       const na = inp.na?.[cond];
       const by = coveredBy.get(`${inp.id}×${cond}`);
       const how = na !== undefined ? `${l.not_applicable} — ${na}` : by ? by.join(" / ") : `**${l.not_covered}**`;
-      out.push(`| ${inp.id} | ${cond} | ${how.replaceAll("|", "\\|")} |`);
+      out.push(`| ${inputLabel(model, inp.id)} | ${conditionLabel(model, inp.id, cond)} | ${how.replaceAll("|", "\\|")} |`);
     }
   }
   out.push("");
@@ -186,6 +189,9 @@ function rulesSection(model: Model): string[] {
   const out: string[] = [`## ${labels().rules}`, ""];
   for (const rule of rules) {
     out.push(`### ${rule.id} ${rule.name}`, "");
+    if (rule.property !== undefined) {
+      out.push(labels().rule_property.replace("{kind}", rule.kind ?? "").replace("{property}", rule.property).replace(/^: /, ""), "");
+    }
     rule.cases.forEach((c, i) => {
       out.push(`- cases[${i}] ${inline(c.input)}`, ...items(c.expected, "  "));
     });

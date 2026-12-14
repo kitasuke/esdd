@@ -4,6 +4,7 @@
 // itself, and is rejected when its file name drifts or when unanswered questions remain.
 
 import { basename } from "node:path";
+import { isDeepStrictEqual } from "node:util";
 import { declaredAssumptionIds } from "./assumptions.ts";
 import { nonEmptyString } from "./text.ts";
 import type { Finding, Model } from "./types.ts";
@@ -74,4 +75,60 @@ export function checkApproved(model: Model, file: string): Finding[] {
 /** In an approved IR, unanswered question markers (pending) are errors, not warnings */
 export function escalatePending(findings: Finding[]): Finding[] {
   return findings.map((f) => (f.check === "pending" ? { ...f, level: "error" } : f));
+}
+
+// The only fields writing the approved file may change: the versions in source and the approval record
+function withoutApprovalFields(raw: unknown): unknown {
+  if (typeof raw !== "object" || raw === null || Array.isArray(raw)) return raw;
+  const ir = { ...(raw as Record<string, unknown>) };
+  const source = ir["source"];
+  if (typeof source === "object" && source !== null && !Array.isArray(source)) {
+    const { version: _version, approval: _approval, ...rest } = source as Record<string, unknown>;
+    const sources = rest["sources"];
+    if (Array.isArray(sources)) {
+      rest["sources"] = sources.map((s) => {
+        if (typeof s !== "object" || s === null || Array.isArray(s)) return s;
+        const { version: _v, ...other } = s as Record<string, unknown>;
+        return other;
+      });
+    }
+    ir["source"] = rest;
+  }
+  return ir;
+}
+
+/** The first path at which two parsed YAML values differ, or undefined when they are equal */
+function firstDifference(a: unknown, b: unknown, at = ""): string | undefined {
+  if (isDeepStrictEqual(a, b)) return undefined;
+  if (Array.isArray(a) && Array.isArray(b)) {
+    for (let i = 0; i < Math.max(a.length, b.length); i++) {
+      const d = firstDifference(a[i], b[i], `${at}[${i}]`);
+      if (d !== undefined) return d;
+    }
+  }
+  const isMap = (v: unknown): v is Record<string, unknown> => typeof v === "object" && v !== null && !Array.isArray(v);
+  if (isMap(a) && isMap(b)) {
+    for (const key of new Set([...Object.keys(a), ...Object.keys(b)])) {
+      const d = firstDifference(a[key], b[key], at === "" ? key : `${at}.${key}`);
+      if (d !== undefined) return d;
+    }
+  }
+  return at === "" ? "(the whole document)" : at;
+}
+
+/**
+ * The committed approved IR against the frozen draft whose hash was approved (docs/approval.md "Binding the
+ * approval to one exact IR"): parsed, they may differ only in the versions in source and in source.approval.
+ * A reordered list or a changed value would commit a version nobody approved
+ */
+export function checkBinding(approved: unknown, frozen: unknown, frozenFile: string): Finding[] {
+  const differs = firstDifference(withoutApprovalFields(frozen), withoutApprovalFields(approved));
+  if (differs === undefined) return [];
+  return [
+    {
+      level: "error",
+      check: "approval-binding",
+      message: `differs from the frozen draft ${frozenFile} at ${differs}: only the versions in source and source.approval may change after approval`,
+    },
+  ];
 }

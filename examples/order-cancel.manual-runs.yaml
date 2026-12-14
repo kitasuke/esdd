@@ -1,0 +1,13 @@
+# Manual runs for UC-ORDER-CANCEL-001 (docs/test-plan.md "Manual runs"): one row per run a person made of a
+# manual case or an impact check, named by the tag the checklist gives it. Read with --results manual=<this file>
+manual_runs:
+  - tag: UC-ORDER-CANCEL-001__SC-003
+    result: pass # pass | fail | blocked
+    by: support reviewer
+    at: "2026-11-30 staging"
+    evidence: "screenshot of the fee notice on the canceled order, attached to the release checklist"
+  - tag: UC-ORDER-CANCEL-001__IMP-001
+    result: pass
+    by: release tester
+    at: "2026-11-30 staging"
+    evidence: "order history listed the order canceled in SC-003's run with the status Canceled"

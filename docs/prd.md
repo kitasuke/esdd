@@ -42,11 +42,14 @@ non_goals:                     # required; [] says "nothing is left out", a miss
   - "Partial cancellation"
 usecases:                      # IR files, relative to this file
   - order-cancel.usecase.yaml
+design_docs:                   # optional: the design docs of this PRD, linked as the IRs' source.sources link them
+  - { spec: "https://example.com/design/order-cancel", label: Order cancel design }   # label: the name the PRD shows
 sections:                      # free sections a profile places by id (Markdown)
   rollout: "Released to everyone at once"
-questions:                     # asked, not answered yet, and not a field of the frame or an IR
-  - { question: "Can a customer cancel a gift order?", proposal: "Only the buyer can" }
-  - { question: "Does this PRD build partial cancellation?", proposal: "No", scope: true }  # scope: listed first
+questions:                     # the owner's, asked, not answered yet, and not a field of the frame or an IR
+  - { id: W2, question: "Can a customer cancel a gift order?", proposal: "Only the buyer can" }
+  - { id: Q1, question: "Does this PRD build partial cancellation?", proposal: "No", scope: true }  # scope: listed first
+  - { id: Q2, question: "Is a canceled order refunded at once?", severity: critical }   # critical: listed right after scope
 ```
 
 [examples/order-cancel.prd.yaml](../examples/order-cancel.prd.yaml) is a complete frame.
@@ -63,20 +66,28 @@ The frame and every IR it links are checked together:
 | --- | --- |
 | prd-structure | the fields above; every goal has a metric; `non_goals` is written |
 | prd-pending | `TBD` / `TODO` / `FIXME` / `UNRESOLVED` left in the frame (warn) |
-| prd-actors | every actor in the IRs' events is one of `users` (warn): a PRD that never says who an actor is leaves the reader guessing |
+| prd-actors | every actor in the IRs' events is one of `users`, and every user acts in some usecase (warn): a PRD that never says who an actor is leaves the reader guessing, and a user who does nothing is a missing event or not a user |
 | prd-usecases | no usecase linked twice |
-| prd-questions | a question in `questions` is still open (warn) |
+| prd-questions | a question in `questions` is still open, or has no proposal (warn) |
+| prd-assumptions | an assumption id declared in two IRs with a different question, proposal or basis: one id is one decision ([pipeline.md](pipeline.md#questions-and-severity), "Keep question ids stable") |
+| prd-design-docs | a design doc a linked IR lists in `source.sources` is not in `design_docs`, or one in `design_docs` is in no IR's `source.sources` (warn). Compared by `spec` as written; the rendered PRD shows that link as it is, so a local path resolves from where the PRD is read only once the design doc is published and the link replaced. An entry counts as a design doc when the frame lists it or its `label` starts with "design doc" (a project sets other words in its config's `designDocLabels`). The first case is a design doc a later review will not find from the PRD; the second, one not read into the IRs yet, or one that neither backs nor adds any IR item and can go. Design docs that are local files are also read for their open points (a local path with no file there is an error): an id two of them define, or an implementation team's point in `questions` (it stays in its design doc), is an error ([pdd.md](pdd.md#writing-a-design-doc), steps 5 and 6) |
 | prd-sections | a section the profile marks `required` is missing, or a frame section the profile does not place (warn) |
 | the IR checks | everything in [usecase-ir.md](usecase-ir.md), per linked IR |
 
-With `status: approved`, every warn becomes an error: an approved PRD has no open question left.
-`--approved` additionally requires `status: approved`, for frames committed as approved (in CI, say).
+With `status: approved`, every warn becomes an error: an approved PRD has no open question left, and
+each linked IR gets the approval check ([approval.md](approval.md)), since an approved PRD stands on
+approved IRs. `--approved` additionally requires `status: approved`, for frames committed as approved
+(in CI, say).
 
 ## The rendered PRD
 
 ```bash
 npm run check -- --prd <frame.prd.yaml> [--profile <profile.yaml>] --render
+npm run check -- --prd <frame.prd.yaml> [--profile <profile.yaml>] --rendered <prd.md>
 ```
+
+`--rendered` checks a committed rendered PRD against a fresh render (`prd-rendered`): the document is
+never edited by hand, so any difference is an edit to move into the frame or the IRs.
 
 - **Requirements** are written one per transition declaration, in the EARS style
   (*While \<state\>, when \<actor\> does \<event\>, the system shall …*), with the transition's
@@ -94,10 +105,14 @@ npm run check -- --prd <frame.prd.yaml> [--profile <profile.yaml>] --render
   in, not as the checker's location; a long section is shown by its lines that carry the marker.
   A marker with an id (`TBD(Q3)`) is one question wherever it appears, in a rule's case and the
   scenario that checks it or in two IRs that share the decision, so it is shown once with every
-  place it appears; a marker without an id is shown at each place.
-  The frame's `questions` come next, with their proposals, except the ones marked `scope: true`:
-  those come first, before every other open question, because their answers decide which of the
-  others still exist ([pipeline.md](pipeline.md#questions-and-severity), "Ask scope first"). The other findings follow as the checker words them (they are
+  place it appears; when its places carry different texts (a sub-question in one of them), every
+  distinct text is shown, joined, so no part is dropped. A marker without an id is shown at each place.
+  The frame's `questions` come next, with their ids and proposals, except the ones marked `scope: true`
+  and `severity: critical`: scope questions come first, before every other open question, because
+  their answers decide which of the others still exist, and critical ones right after them, so a
+  decision that blocks approval is not read last. A critical question that has an IR place is a
+  marker, not a frame question; a profile whose ids say the severity (`critical_ids: "^Q\\d"` when
+  critical ids start with Q) lists those markers with the critical ones too ([pipeline.md](pipeline.md#questions-and-severity), "Ask scope first"). The other findings follow as the checker words them (they are
   already questions; ids in them are replaced by labels). An undeclared cell or race, a state nothing leads to or out of, an input cell nothing covers and an
   actor `users` does not name are worded with the profile's `undeclared` / `unraced` / `unreachable` /
   `trapped` / `uncovered` / `unknown_actor` phrase instead; races that share one event against the same
@@ -127,6 +142,7 @@ sections:              # the order and headings; replaces the default list when 
   - { id: open_questions, heading: Decisions still needed }
 fold: [not_applicable, inputs]   # sub-sections rendered as a folded <details> block (see below)
 actors: { customer: the customer, system: the app }   # names for actors the frame's users do not list (and for --questions)
+critical_ids: "^Q\\d"  # question ids that are critical: their markers and frame questions are listed right after scope
 phrases:               # sentence patterns; placeholders {state} {event} {actor} {to} {a} {b} {winner} {reason}
   transition: "In “{state}”, when {actor} chooses “{event}”, the order becomes “{to}”."
   assumed: " (assumed: {id})"   # replaces ASSUMED(<id>) in the rendered text
@@ -138,6 +154,7 @@ digest:                # the approval digest's fixed words (--digest --profile),
 
 Built-in section ids: `summary`, `problem`, `users`, `goals`, `non_goals`, `use_case_list` (one line
 per usecase with its critical scenarios), `use_cases` (each usecase one heading level below the section),
+`design_docs` (one line per design doc; left out when the frame lists none, unless marked `always`),
 `open_questions`.
 To follow a template a team already uses, copy its headings, order and levels into the profile and add
 only the sections the checks need that the template lacks (goals with metrics, users). Phrase keys: `transition`, `stay` (a transition back to the same state), `ignored`, `impossible`, `race`, `race_first`, `undeclared`, `unraced`, `assumed`, `unreachable`, `trapped`, `uncovered`, `unknown_actor`.
@@ -181,7 +198,7 @@ assumption — never filled in silently.
      the same operation twice, empty input. A failure of an action belongs to the actor of that
      action, and the same operation twice is a rule
      ([usecase-ir.md](usecase-ir.md#states-mode))
-   - a user in `users` who acts in no usecase, and for each actor, what it can do in each state
+   - a user in `users` who acts in no usecase (`prd-actors` warns), and for each actor, what it can do in each state
    - outcomes the owner gave as internal behavior ("it is saved"): what does the user see?
    - displayed text left abstract ("an error is shown"): the text itself
    - a `non_goals` entry that a usecase's behavior contradicts
@@ -197,14 +214,43 @@ assumption — never filled in silently.
    and the checker then asks for its cells. A candidate the owner rejects is written down too: as
    a `non_goals` entry when it is out of scope, or as an `impossible` declaration with the reason
    when it cannot occur. That way the rendered PRD records the decision, and the next reader does
-   not ask again. A candidate the owner has not answered yet goes into the frame's `questions`, so
-   it stays on the open questions instead of being lost
+   not ask again. A candidate the owner has not answered yet goes into the frame's `questions`, with
+   its id and severity from the question list, so it stays on the open questions instead of being lost
 5. **Check** with `--prd`. The findings are the question list. Ask them, or apply a proposed answer
    as an assumption where [pipeline.md](pipeline.md#accept-by-default) allows it. Write an answer
    into the frame or the IR as the behavior itself; which question it answered belongs in the
    answer ledger, not in the text the PRD renders (only `ASSUMED(<id>)` markers stay). Repeat until no
    error is left; an answer that adds an event or a state brings its own candidates and cells
-6. **Render** and share the document for review. Comments on it are answers: fold them into the
-   frame or the IRs and render again — never edit the rendered document by hand
-7. **Approve** the IRs ([approval.md](approval.md)) and set `status: approved`; the `--prd` check
+6. **Write the design docs, and link them.** Most features need at least one, so by default continue
+   straight into them, against the IRs just checked: one design doc, or one per part when separate
+   teams own the parts, such as each API and each client ([pdd.md](pdd.md#writing-a-design-doc)). Skip it only
+   when the owner confirms the feature needs no new API, data or limits. The PRD belongs to the spec owner
+   (usually product); the design doc belongs to the implementation team (engineering). Written in this
+   loop, the design doc is therefore a draft that team takes over: its design choices are proposals
+   for the team to review, and only questions about behavior come back to the spec owner
+   ([pipeline.md](pipeline.md#questions-and-severity), "Say who decides"). Link each design doc from
+   the PRD in two places:
+   - in the frame's `design_docs`, so the rendered PRD carries it and the check holds the link to the
+     IRs: a design doc an IR took something from must be listed, and a listed one must be read into
+     some IR (`prd-design-docs`);
+   - where the PRD is published, the way the doc tool links documents (a child page, or a
+     parent/child relation), with a title or document type that marks it as a design doc: a review
+     judges a linked page by that, so a later review [finds it](pdd.md#finding-the-design-docs).
+
+   The design doc's new rule cases and cells come back as questions in this loop: run steps 4 and 5
+   again, on everything the design doc added, until no error is left, before rendering. Step 4
+   matters as much as the check: the checker only closes over what the author declared, and the
+   design doc's own refusals, limits and timing (a date in the future, a value cleared by an import)
+   bring candidates nobody declared. Of its open points with no IR place, the owner's go in the
+   frame's `questions`; the implementation team's stay in the design doc's open-point list, so the
+   rendered PRD carries only the owner's decisions. List the design doc in the `source.sources` of
+   every IR it backs or adds to.
+
+   When the design material is the existing implementation, the consequences it brings are
+   proposals, not decided behavior: each one the owner has not stated is a question, or an
+   assumption with the code as its basis ([pipeline.md](pipeline.md#input-modes--who-answers-the-questions),
+   mode B: no code-derived fact enters the IR silently)
+7. **Render** and share the document for review. Comments on it are answers: fold them into the
+   frame or the IRs and render again — never edit the rendered document by hand (`--rendered` checks it)
+8. **Approve** the IRs ([approval.md](approval.md)) and set `status: approved`; the `--prd` check
    then refuses any open question

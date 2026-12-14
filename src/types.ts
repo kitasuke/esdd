@@ -62,6 +62,11 @@ export interface RaceDecl {
   outcome: OutcomeItem[];
 }
 
+export interface ScenarioStep {
+  when: string;
+  then?: string[];
+}
+
 export interface ScenarioDef {
   id: string;
   name: string;
@@ -70,13 +75,40 @@ export interface ScenarioDef {
   given?: string[];
   when?: string[];
   then?: string[];
+  /**
+   * The when / then as steps, each action with the results that follow it. Written instead of when / then;
+   * parseIR fills when and then from it, so every other reader sees the flat lists
+   */
+  steps?: ScenarioStep[];
   /** Coverage claims for input-axis cells ("<inputId>×<condition>"). Verified by checkInputs */
   covers?: string | string[];
+}
+
+/**
+ * What a rule promises, beyond a decision table: something never happens, something always ends up
+ * happening, a bound, no two of something, an order, or who may do something (docs/usecase-ir.md "Rule kinds")
+ */
+export const RULE_KINDS = ["never", "eventually", "limit", "unique", "order", "permission"] as const;
+export type RuleKind = (typeof RULE_KINDS)[number];
+
+/**
+ * Kinds whose promise only the server can keep (mutual exclusion, expiry, a constraint, access control).
+ * Their cases are confirmed by backend tests against a real database, not by a client pure function
+ * (docs/generation.md "Test layers")
+ */
+export const SERVER_RULE_KINDS: readonly RuleKind[] = ["never", "eventually", "unique", "permission"];
+
+export function isServerRule(rule: { kind?: RuleKind | undefined }): boolean {
+  return rule.kind !== undefined && SERVER_RULE_KINDS.includes(rule.kind);
 }
 
 export interface RuleDef {
   id: string;
   name: string;
+  /** Optional: what kind of promise the rule makes. Requires property */
+  kind?: RuleKind;
+  /** One sentence that holds for every case: the promise the cases are examples of */
+  property?: string;
   cases: { input: unknown; expected: unknown; covers?: string | string[] }[];
 }
 
@@ -93,6 +125,10 @@ export interface InputDef {
   conditions?: string[];
   /** condition → "why this cell cannot occur / is meaningless" (the input-axis counterpart of impossible) */
   na?: Record<string, string>;
+  /** What a reader calls the input (the input-axis counterpart of a state's or event's label). Rendered text uses it; checks and covers use the id */
+  label?: string;
+  /** condition → what a reader calls it. Rendered text uses it; checks and covers use the condition */
+  condition_labels?: Record<string, string>;
 }
 
 /** The approval record an approved IR carries (docs/approval.md). Checked by approval.ts */
@@ -129,6 +165,66 @@ export interface SourceRef {
   label?: string;
 }
 
+/**
+ * The existing screen region a change adds to or alters (mode B). The region's current states are an input
+ * axis read from the implementation, so every new element × existing state cell needs a stance (docs/usecase-ir.md)
+ */
+export interface RegionDef {
+  name: string;
+  /** The id of the input whose conditions are the region's existing states */
+  axis: string;
+}
+
+export type ExistingRefKind = "state" | "identifier" | "comment" | "test-title" | "assertion";
+
+/** One existing line bound to a concept the change touches */
+export interface ExistingRef {
+  kind: ExistingRefKind;
+  /** <file>:<line> at the base revision */
+  at: string;
+  /** Text found on that line (or within two lines of it) at the base revision */
+  text: string;
+  /** update: the change edits it; keep: it stays, for the reason given */
+  decision: "update" | "keep";
+  reason: string;
+}
+
+/**
+ * A concept whose meaning the change alters, with every existing identifier, comment, test title and
+ * assertion bound to it (docs/usecase-ir.md "existing"). Read from the implementation in mode B
+ */
+export interface ExistingDef {
+  id: string;
+  concept: string;
+  /** Search terms that find further lines bound to the concept */
+  terms: string[];
+  refs: ExistingRef[];
+}
+
+export type ServerCheckKind = "trim-non-empty" | "enum" | "format" | "other";
+
+/** One server-side check on a value the change sends */
+export interface ServerCheck {
+  kind: ServerCheckKind;
+  /** <file>:<line> at the base revision */
+  at: string;
+  text: string;
+  /** The inputs cell ("<inputId>×<condition>") this check decides */
+  cell: string;
+}
+
+/**
+ * A variable or input field the change sends, the handler that receives it and every check on the
+ * value (docs/usecase-ir.md "server"). Fakes do not repeat these checks, so the IR carries them
+ */
+export interface ServerDef {
+  id: string;
+  /** <operation>.<variable>[.<input field>] */
+  sends: string;
+  resolver: { at: string; text: string };
+  checks: ServerCheck[];
+}
+
 export interface UseCaseIR {
   usecase: string;
   name: string;
@@ -141,7 +237,12 @@ export interface UseCaseIR {
   inputs?: InputDef[];
   scenarios: ScenarioDef[];
   rules?: RuleDef[];
+  /** kind → why this usecase needs no rule of that kind (the rule-kinds counterpart of an input's na) */
+  rule_kinds_na?: Partial<Record<RuleKind, string>>;
   assumptions?: AssumptionDef[];
+  region?: RegionDef;
+  existing?: ExistingDef[];
+  server?: ServerDef[];
 }
 
 // One cell of the transition matrix, after expanding array-form from/on declarations.
