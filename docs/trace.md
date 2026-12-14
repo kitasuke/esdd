@@ -248,8 +248,9 @@ Records live in one of two places:
 
 - **Scenario / test files** (`--scenarios <dir>`, every `.yaml` / `.yml` under it): a
   file with a top-level `negative_control` whose `controls[]` entries list the IR nodes
-  they prove under `nodes`, as tags. Only `status: verified` counts. Validating the rest
-  of the file is left to the project's own tooling
+  they prove under `nodes`, as tags. Only `status: verified` counts, and a control with an
+  empty field or an undated `verified` proves nothing (`trace-nc` names the file and the
+  field). Validating the rest of the file is left to the project's own tooling
 
   ```yaml
   negative_control:
