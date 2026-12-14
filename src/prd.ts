@@ -716,8 +716,9 @@ function pendingByQuestion(ucs: LinkedUseCase[]): PendingQuestion[] {
     for (const x of irPending(uc.model)) {
       const place = { ir: uc.model.ir.name, where: x.where };
       // markers with different ids in one text are different questions: list each under its own id
-      const found = pendingMarkerIds(x.text);
-      const pieces = new Set(found).size >= 2
+      // one id repeated in a text (subject TBD(Q1), body TBD(Q1)) is the same question
+      const found = [...new Set(pendingMarkerIds(x.text))];
+      const pieces = found.length >= 2
         ? pendingMarkerParts(x.text).map((p) => ({ ids: [p.id], text: p.text }))
         : [{ ids: found, text: x.text }];
       for (const piece of pieces) {
