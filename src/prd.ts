@@ -141,7 +141,9 @@ export function parsePrd(source: string): ParsePrdResult {
     });
   }
   if (!asStrings(f["non_goals"])) err("non_goals is required (write [] when nothing is left out on purpose)");
-  if (!asStrings(f["usecases"]) || f["usecases"].length === 0) err("usecases must list at least one IR file");
+  // a frame is written before its IRs (docs/prd.md, Authoring loop step 1): while it is a draft, usecases may be empty
+  if (!asStrings(f["usecases"])) err("usecases must be a list of IR files (write [] while the frame is a draft with no IR yet)");
+  else if (f["usecases"].length === 0 && f["status"] !== "draft") err("usecases must list at least one IR file once the frame is past draft");
   const designDocs = f["design_docs"];
   if (designDocs !== undefined) {
     if (!Array.isArray(designDocs)) err("design_docs must be a list of { spec, label? }");

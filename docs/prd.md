@@ -40,7 +40,7 @@ goals:
     target: "80% within three months"                # optional
 non_goals:                     # required; [] says "nothing is left out", a missing key says nothing
   - "Partial cancellation"
-usecases:                      # IR files, relative to this file
+usecases:                      # IR files, relative to this file; [] while status is draft and no IR is written yet
   - order-cancel.usecase.yaml
 design_docs:                   # optional: the design docs of this PRD, linked as the IRs' source.sources link them
   - { spec: "https://example.com/design/order-cancel", label: Order cancel design }   # label: the name the PRD shows
@@ -64,7 +64,7 @@ The frame and every IR it links are checked together:
 
 | Check | What it enforces |
 | --- | --- |
-| prd-structure | the fields above; every goal has a metric; `non_goals` is written |
+| prd-structure | the fields above; every goal has a metric; `non_goals` is written; `usecases` lists an IR once the frame is past `draft` (a draft frame may be checked and rendered before any IR, Authoring loop step 1) |
 | prd-pending | `TBD` / `TODO` / `FIXME` / `UNRESOLVED` left in the frame (warn) |
 | prd-actors | every actor in the IRs' events is one of `users`, and every user acts in some usecase (warn): a PRD that never says who an actor is leaves the reader guessing, and a user who does nothing is a missing event or not a user |
 | prd-usecases | no usecase linked twice |
