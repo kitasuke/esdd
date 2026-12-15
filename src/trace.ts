@@ -1006,7 +1006,8 @@ export function runTrace(
 // ---- output ----
 
 function cell(s: string): string {
-  return s.replace(/\|/g, "\\|").replace(/\n/g, " ");
+  // a backslash first, so the one added before a pipe is not escaped again
+  return s.replace(/\\/g, "\\\\").replace(/\|/g, "\\|").replace(/\n/g, " ");
 }
 
 /** The trace table, ready to paste into a report (markdown) */
