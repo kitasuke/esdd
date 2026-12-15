@@ -1,13 +1,14 @@
 ---
 name: test-plan
-description: Plan the tests of an approved UseCase IR with ESDD, and trace them once they ran. Takes the method's layer routing as derived, records only the decisions it leaves open (priority, environment, manual cases with their reason, layers left out, what to check where the change also shows), renders the checklist, and after the runs checks that every planned layer has a result. Use when asked for a test plan, a checklist, which tests a feature needs, what to check by hand before a release, or whether the planned tests ran.
+description: Plan the tests of an approved UseCase IR with ESDD. Takes the method's layer routing as derived and records only the decisions it leaves open (priority, environment, manual cases with their reason, layers left out, what to check where the change also shows), then by default calls the checklist skill to render the checklist and, after the runs, trace it. Use when asked for a test plan, which tests a feature needs, or which observations need a person.
 ---
 
 # Planning and tracing tests with ESDD
 
-The method is [docs/test-plan.md](../../docs/test-plan.md). This skill only runs it. The plan is
-written after the IR is approved and before tests are generated; the trace is run after the tests
-and the manual checks ran. Both use the same plan.
+The method is [docs/test-plan.md](../../docs/test-plan.md). This skill only runs its first half: the
+plan, written after the IR is approved and before tests are generated. The checklist, the manual
+runs and the trace are run by the [checklist skill](../checklist/SKILL.md), which this skill calls
+once the plan is clean. Both use the same plan.
 
 ## Inputs
 
@@ -53,31 +54,13 @@ Collect these before planning. Ask for any that are missing:
    A `plan-redundant` warn means the case repeats the method's routing: delete it, or add the
    decision it was meant to carry. A `plan-coverage` error after leaving a layer out means a node
    lost its only layer: give it another layer it allows, or declare it untested
-5. **Render the checklist** and hand it to whoever runs the manual cases and impact checks:
-
-   ```bash
-   npm run check -- <ir.yaml> --plan <plan.yaml> --trace <trace.yaml> --checklist
-   ```
-
-   The steps of a manual case come from the IR. When a step reads wrong, the IR is wrong: put it on
-   the question list, and do not reword it in the plan or the checklist
-6. **After the runs, record the manual runs**, one row per run, with who ran it, when, the result and
-   the evidence ([Manual runs](../../docs/test-plan.md#manual-runs)). A run the person did not record
-   did not happen
-7. **Trace the plan against what ran**
-   ([Traceability](../../docs/test-plan.md#traceability)):
-
-   ```bash
-   npm run check -- <ir.yaml> --plan <plan.yaml> --trace <trace.yaml> \
-     --results unit=<results> --results integration=<results> --results e2e=<results> \
-     --results manual=<manual runs>
-   ```
-
-   Report the trace table. Each `trace-plan` error is a decision that was not carried out: name the
-   node and the layer, and who owes the result
-8. **When the IR changes**, `plan-stale` fails. Read the IR's diff, review each case on a changed
+5. **Call the checklist skill** with the IRs, plans and trace.yaml files. It renders the checklist,
+   and after the runs records the manual runs and traces the plan. Say how the checklist is handed
+   over (with the plan's summary, or on its own)
+6. **When the IR changes**, `plan-stale` fails. Read the IR's diff, review each case on a changed
    node, then set `ir_version`. Nodes the new IR adds need no case unless they need a decision
-   ([Tied to one version of the IR](../../docs/test-plan.md#tied-to-one-version-of-the-ir))
+   ([Tied to one version of the IR](../../docs/test-plan.md#tied-to-one-version-of-the-ir)).
+   Then call the checklist skill again to render the checklist from the reviewed plan
 
 ## Do not
 
@@ -85,5 +68,4 @@ Collect these before planning. Ask for any that are missing:
 - give "no time to automate" as a manual reason: that case is an automated test not written yet
 - search the code for impacted screens again when a routing file exists: name its work item
 - exclude a node in the plan, or declare a critical scenario untested
-- record a manual run for someone, or mark a run that has no evidence as passed
 - change `ir_version` without reviewing the cases on the nodes that changed
