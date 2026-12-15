@@ -143,12 +143,27 @@ function splitRow(line: string): string[] {
 
 const isSeparator = (cells: string[]) => cells.every((c) => /^:?-{1,}:?$/.test(c));
 
+// Drop everything from a "<" to the next ">", and any "<" or ">" left over. A scan rather than a regex
+// replace: one pass of /<[^>]+>/ can leave a tag behind when tags overlap ("<<u>u>").
+export function stripTags(s: string): string {
+  let out = "";
+  for (let i = 0; i < s.length; i++) {
+    const ch = s[i]!;
+    if (ch === "<") {
+      const close = s.indexOf(">", i + 1);
+      if (close >= 0) i = close; // a tag: skip to its end
+      continue; // a lone "<" is dropped, the rest of the heading is kept
+    }
+    if (ch !== ">") out += ch;
+  }
+  return out;
+}
+
 function headingText(line: string): { level: number; text: string } | null {
   const m = /^(#{1,6})\s+(.*)$/.exec(line);
   if (!m) return null;
-  // strip inline markup a template may put on headings (<u>…</u>, **…**), and any stray < or > left
-  // when tags overlap, so no tag survives into the heading text
-  const text = m[2]!.replace(/<[^>]+>/g, "").replace(/[<>]/g, "").replace(/\*\*/g, "").trim();
+  // strip inline markup a template may put on headings (<u>…</u>, **…**), so no tag survives into the heading text
+  const text = stripTags(m[2]!).replace(/\*\*/g, "").trim();
   return { level: m[1]!.length, text };
 }
 

@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it } from "vitest";
 import { configure } from "./config.ts";
-import { checkConcerns, checkDesign, checkReportConcerns, openPointIdsIn, parseDesignDoc, refsIn } from "./design.ts";
+import { checkConcerns, checkDesign, checkReportConcerns, openPointIdsIn, parseDesignDoc, refsIn, stripTags } from "./design.ts";
 import { parseIR } from "./parse.ts";
 import type { Model } from "./types.ts";
 
@@ -270,5 +270,15 @@ describe("openPointIdsIn", () => {
 
   it("reads ids in full-width parentheses separated by an ideographic comma", () => {
     expect(openPointIdsIn("\uFF08Q4\u3001R1\uFF09")).toEqual(["Q4", "R1"]);
+  });
+});
+
+describe("stripTags", () => {
+  it("drops tags, overlapping tags and stray brackets, and keeps the text around a lone bracket", () => {
+    expect(stripTags("<u>Open points</u>")).toBe("Open points");
+    expect(stripTags("<<u>u>Open points")).toBe("uOpen points"); // same as before: no tag survives
+    expect(stripTags("a < b")).toBe("a  b");
+    expect(stripTags("a > b")).toBe("a  b");
+    expect(stripTags("<script>x</script>")).toBe("x");
   });
 });
