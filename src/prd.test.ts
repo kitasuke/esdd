@@ -81,6 +81,19 @@ describe("checkPrd: rules that were prose", () => {
     );
   });
 
+  it("accepts a draft frame with no usecase yet, and renders it", () => {
+    const draft = FRAME.replace("usecases: [test.usecase.yaml]", "usecases: []");
+    const { frame: f, findings } = parsePrd(draft);
+    expect(findings).toEqual([]);
+    expect(checkPrd(f!, []).filter((x) => x.level === "error")).toEqual([]);
+    expect(renderPrd(f!, [], findings)).toContain("faster");
+  });
+
+  it("requires a usecase once the frame is past draft", () => {
+    const { findings } = parsePrd(FRAME.replace("usecases: [test.usecase.yaml]", "usecases: []").replace("status: draft", "status: in_review"));
+    expect(findings.map((x) => x.message)).toContain("usecases must list at least one IR file once the frame is past draft");
+  });
+
   it("warns about a user who acts in no usecase", () => {
     const extra = frame(FRAME.replace("users:\n", "users:\n  - { id: auditor, description: reads the log }\n"));
     expect(checkPrd(extra, [model(IR)]).filter((f) => f.message.startsWith("users:")).map((f) => f.message)).toEqual([
