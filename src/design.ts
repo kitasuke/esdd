@@ -146,8 +146,9 @@ const isSeparator = (cells: string[]) => cells.every((c) => /^:?-{1,}:?$/.test(c
 function headingText(line: string): { level: number; text: string } | null {
   const m = /^(#{1,6})\s+(.*)$/.exec(line);
   if (!m) return null;
-  // strip inline markup a template may put on headings (<u>…</u>, **…**)
-  const text = m[2]!.replace(/<[^>]+>/g, "").replace(/\*\*/g, "").trim();
+  // strip inline markup a template may put on headings (<u>…</u>, **…**), and any stray < or > left
+  // when tags overlap, so no tag survives into the heading text
+  const text = m[2]!.replace(/<[^>]+>/g, "").replace(/[<>]/g, "").replace(/\*\*/g, "").trim();
   return { level: m[1]!.length, text };
 }
 

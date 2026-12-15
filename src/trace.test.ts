@@ -9,6 +9,7 @@ import {
   collectScenarioControls,
   enumerateNodes,
   extractTags,
+  formatTraceTable,
   type Layer,
   parseGoTestJson,
   parseJUnit,
@@ -430,6 +431,16 @@ owned_by: { SC-405: "a#b" }
       verdict: "Green",
       via: ["SC-001"],
     });
+  });
+});
+
+describe("formatTraceTable", () => {
+  it("escapes a backslash before a pipe, so a label cannot end a cell early", () => {
+    const table = formatTraceTable([
+      { node: "SC-001", kind: "scenario", label: "a \\| b", critical: false, verdict: "uncovered", layers: {}, tests: [] },
+    ] as never);
+    const row = table.split("\n")[2]!;
+    expect(row).toContain("a \\\\\\| b");
   });
 });
 
