@@ -113,6 +113,8 @@ import {
   type TraceDoc,
   type TraceRow,
   traceSummary,
+  pairSummary,
+  type PairCoverage,
 } from "./trace.ts";
 import { cellKey, type Finding, type Model } from "./types.ts";
 
@@ -769,6 +771,7 @@ async function main(): Promise<void> {
     let findings: Finding[] = [...parseFindings];
     let suggestions: string[][] = [];
     let traceRows: TraceRow[] | undefined;
+    let tracePairs: PairCoverage | undefined;
     let tagRows: TagCoverageRow[] | undefined;
     if (model) {
       findings.push(...runChecks(model, { observationNames }));
@@ -778,6 +781,7 @@ async function main(): Promise<void> {
         const trace = runTrace(model, testResults, traceDocs.get(model.ir.usecase), scenarioControls, tracePlanFor(model));
         findings.push(...trace.findings);
         traceRows = trace.rows;
+        tracePairs = trace.pairs;
       }
       if (testSources.length > 0) {
         const tags = checkTagCoverage(model, testSources, tracePlanFor(model));
@@ -866,7 +870,9 @@ async function main(): Promise<void> {
       }
     }
     if (traceRows) {
-      console.log(`\n${traceSummary(traceRows)}\n`);
+      console.log(`\n${traceSummary(traceRows)}`);
+      if (tracePairs && tracePairs.all.length > 0) console.log(pairSummary(tracePairs));
+      console.log("");
       console.log(formatTraceTable(traceRows));
     }
   }

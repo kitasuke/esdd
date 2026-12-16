@@ -303,6 +303,7 @@ question is asked of the source node. The trace table's NC column shows `verifie
 | trace-plan | error | (with `--plan`) a layer the test plan resolved for a node has no result at that layer, or a manual case has no recorded run ([test-plan.md](test-plan.md#traceability)) |
 | trace-nc | error | a node Green through a direct test has no negative control, or a record names a missing node (pending is a warn) |
 | trace-race | warn | a race winner confirmed outside unit / backend, a loser's view confirmed only at E2E, or an untested race |
+| trace-pairs | warn | (states mode) a pair of transitions in a row (the second leaves the state the first enters) that no Green scenario walks one right after the other; the text output prints the count as `transition pairs: N/M` |
 | trace-rule-kind | warn | a case of a server-kept rule (kind `never` / `eventually` / `unique` / `permission`) confirmed outside backend |
 
 When a node has both Green and Red, the verdict is Red (Green does not hide a failing
@@ -315,6 +316,11 @@ The trace guarantees that a test carrying the node's tag ran with that result, a
 negative control **record exists**. It does not guarantee the record was actually
 measured, or that the broken oracle was the outcome's claim itself — reading
 `observed_failure` and the evidence remains a human job.
+
+Transition pairs are read from scenario paths: a pair counts when a Green scenario's `path` takes
+the two transitions in a row. A test of one transition that sets up the state with a fixture
+confirms that transition, not a pair. Pairs are a warn, not an obligation: a usecase with many
+transitions per state has many pairs, and a pair that cannot interact needs no scenario.
 
 Tag coverage guarantees only that a tag is present. Whether the tagged test asserts the
 node's `then` / `expected` is a review job.

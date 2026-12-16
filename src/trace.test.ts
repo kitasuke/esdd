@@ -932,3 +932,61 @@ scenarios:
     expect(declaresTest("describe.each([['keeps the pick']])('%s', () => {})", "keeps the pick")).toBe(true);
   });
 });
+
+describe("transition pairs", () => {
+  // A --go--> B --next--> C (terminal), and B --retry--> B: pairs go→next, go→retry, retry→next, retry→retry
+  const CHAIN = `
+usecase: UC-TEST-001
+name: Test
+source: { spec: "https://example.com" }
+initial: A
+states:
+  - { id: A }
+  - { id: B }
+  - { id: C, terminal: true }
+events:
+  - { id: go, actor: staff }
+  - { id: next, actor: staff }
+  - { id: retry, actor: staff }
+transitions:
+  - { from: A, on: go, to: B, outcome: ['shows "B"'] }
+  - { from: B, on: next, to: C, outcome: ['shows "C"'] }
+  - { from: B, on: retry, to: B, outcome: ['shows "Retried"'] }
+  - { from: A, on: [next, retry], impossible: true, reason: "not offered before go" }
+  - { from: B, on: go, impossible: true, reason: "go is gone after go" }
+scenarios:
+  - { id: SC-001, name: straight, path: [go, next] }
+  - { id: SC-002, name: retried, path: [go, retry, next] }
+`;
+  const pairsWarn = (findings: { check: string; level: string; message: string }[]) =>
+    findings.filter((f) => f.check === "trace-pairs").map((f) => [f.level, f.message]);
+
+  it("lists every pair where the second transition leaves the state the first enters", () => {
+    const { pairs } = runTrace(model(CHAIN), []);
+    expect(pairs?.all).toEqual([
+      "T-A-go → T-B-next",
+      "T-A-go → T-B-retry",
+      "T-B-retry → T-B-next",
+      "T-B-retry → T-B-retry",
+    ]);
+  });
+
+  it("confirms the pairs a Green scenario walks in a row, and warns with the rest", () => {
+    const result = runTrace(model(CHAIN), [tc("UC-TEST-001__SC-001"), tc("UC-TEST-001__SC-002")]);
+    expect(result.pairs?.confirmed).toEqual(["T-A-go → T-B-next", "T-A-go → T-B-retry", "T-B-retry → T-B-next"]);
+    expect(pairsWarn(result.findings)).toEqual([
+      ["warn", "3/4 transition pairs are walked in a row by a passing scenario. Not walked: T-B-retry → T-B-retry (a scenario whose path takes the two in a row confirms one)"],
+    ]);
+  });
+
+  it("does not count a scenario that failed", () => {
+    const result = runTrace(model(CHAIN), [tc("UC-TEST-001__SC-001"), tc("UC-TEST-001__SC-002", "Red")]);
+    expect(result.pairs?.confirmed).toEqual(["T-A-go → T-B-next"]);
+  });
+
+  it("has no pairs in form mode", () => {
+    const result = runTrace(model(STATELESS), []);
+    expect(result.pairs).toBeUndefined();
+    expect(pairsWarn(result.findings)).toEqual([]);
+  });
+});

@@ -37,6 +37,11 @@ export interface EsddConfig {
    */
   ruleKindWords?: Partial<Record<"permission" | "unique", string[]>>;
   /**
+   * Words added to the built-in English ones (checks.ts checkOutcomes): vague words that leave an expected
+   * result to the implementation, and words that say a transition changes nothing
+   */
+  outcomeWords?: Partial<Record<"vague" | "unchanged", string[]>>;
+  /**
    * How the design doc check (--design, docs/pdd.md) finds the parts the method adds, for a team whose
    * template uses its own words: the headings of the behavior and open points sections, the open points
    * table's column names, and the markers of proposed rows and rows with no IR place yet

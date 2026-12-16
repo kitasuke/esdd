@@ -119,6 +119,7 @@ other usecases, or orders of more than two events.
 | rule kinds | a rule's `kind` is known and comes with its `property` sentence; when races are declared, a rule of kind `never` or `rule_kinds_na.never` + reason is asked for, and a rule with no kind worded as a permission or uniqueness promise is asked for that kind (warns) |
 | region | an IR that names an existing `region` lists its states as an input axis (two conditions or more) and has an `existing` ref of kind `state` |
 | server | each `server` check names a declared inputs cell, so `inputs` asks for its covers or na |
+| outcomes | an outcome, rule case `expected` or scenario `then` with a vague word ("appropriate", "properly", "an error") and no quoted literal, and a transition back to its own state whose outcome says nothing changes, which should be `ignored` (warns) |
 | pending | tracks unanswered markers such as `TBD` / `TODO` as warns, one per question: markers with different ids in one place are counted apart, and an input's `na` reasons are read too |
 
 **bindings** (`docs/bindings.md`):
@@ -246,6 +247,7 @@ A project narrows or extends the checker without forking it: pass a TypeScript m
 | `actors` | closes the actor vocabulary; an event with another actor is a structure error |
 | `inputConditions` | the default condition sets per input kind (`field` / `option`), in the team's words |
 | `pendingMarkers` | more markers that count as unanswered, besides `TBD` / `TODO` / `FIXME` / `UNRESOLVED` |
+| `outcomeWords` | more `vague` words and `unchanged` words for the `outcomes` check, in the team's language |
 | `ruleKindWords` | more words that mark a rule as a `permission` or `unique` promise, in the team's language ([docs/usecase-ir.md](docs/usecase-ir.md#rule-kinds)) |
 | `routing` | platform names of a routing file: all platforms, the server and client ones, the verification one ([docs/routing.md](docs/routing.md#configuration)) |
 | `platforms` | bindings platforms besides `web`, by name ([docs/bindings.md](docs/bindings.md#extending-platform-profiles)) |
