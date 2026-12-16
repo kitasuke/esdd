@@ -35,6 +35,7 @@ every one of them has found something.
 | rule-kinds | method | a rule's kind comes with its property; a never-rule is asked for when races exist |  |
 | region | method | an existing screen region the change touches lists its states as an input axis |  |
 | server | method | each server check names a declared inputs cell |  |
+| outcomes | method | an expected result is a literal a test can check, and a transition that changes nothing is declared ignored |  |
 | vocabulary | input | observations exist in the registry the project gives |  |
 | pending | method | unanswered question markers are listed, one per question |  |
 | assumptions | method | every applied assumption is declared once, with question, proposal and basis |  |
@@ -77,6 +78,7 @@ every one of them has found something.
 | trace-nc | method | a test that cannot fail (no negative control) does not count |  |
 | trace-race | method | a declared race is confirmed by a test |  |
 | trace-rule-kind | method | a rule's kind is confirmed by a test of that kind |  |
+| trace-pairs | method | two transitions in a row are walked by a passing scenario, so a bug that needs both is not missed |  |
 | prd-structure | input | the PRD frame's fields; every goal has a metric |  |
 | prd-pending | method | open markers left in the frame |  |
 | prd-actors | method | every actor in the IRs is a user of the PRD, and every user acts |  |

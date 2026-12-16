@@ -71,7 +71,8 @@ races:
 the display (a duplicate notice, a timer that no longer applies). Declaring an event that does arrive as
 impossible drops the ignoring behavior from the IR, so nothing tests it. An ignored cell is not a
 transition, so it creates no race or coverage obligation, but the trace gives it a node that a test must
-cover ("it arrived, and nothing changed").
+cover ("it arrived, and nothing changed"). A transition back to its own state whose outcome says nothing
+changes is an ignored cell written as a transition, and the checker's `outcomes` warns on it.
 
 `winner: first` declares that arrival order decides the race. Fixing the winner to one of the events
 would state the wrong behavior for the order in which the other one arrives first; write an outcome that
@@ -382,7 +383,8 @@ rules:
   forbidden. If expected stays abstract, the generated test and the implementation
   cannot share the same text, and the wording is decided implicitly during
   implementation (a blind generation trial showed exactly this). If the wording is not in
-  the spec, leave a `TBD` and put it on the question list
+  the spec, leave a `TBD` and put it on the question list. The checker's `outcomes` warns on
+  a vague word ("appropriate", "properly", "an error") in a text with no quoted literal
 - The checker tracks `TBD` / `TODO` / `FIXME` / `UNRESOLVED` as pending warns — in
   transition and race outcomes, transition reasons, rule case `expected` and scenario
   `then`. Zero warns = every question answered, which is the approval condition

@@ -694,6 +694,79 @@ export function checkServer(model: Model): Finding[] {
   );
 }
 
+const OUTCOME_WORDS = {
+  // words that leave the result to whoever implements it ("shows an appropriate error")
+  vague: [
+    "appropriate",
+    "appropriately",
+    "properly",
+    "correctly",
+    "as expected",
+    "as needed",
+    "accordingly",
+    "suitable",
+    "handled",
+    "an error",
+    "error message",
+    "a message",
+  ],
+  // words that say a transition changes nothing, which is an ignored cell, not a transition
+  unchanged: ["nothing happens", "nothing changes", "no change", "unchanged", "stays the same", "is ignored", "does nothing"],
+};
+
+function outcomeWords(kind: keyof typeof OUTCOME_WORDS): string[] {
+  return [...OUTCOME_WORDS[kind], ...(config().outcomeWords?.[kind] ?? [])].map((w) => w.toLowerCase());
+}
+
+/** A quoted literal in ASCII, curly or corner-bracket quotes is the text the user sees, so the wording is decided */
+function hasLiteral(text: string): boolean {
+  return /"[^"]+"|“[^”]+”|「[^」]+」|『[^』]+』/.test(text);
+}
+
+/**
+ * Outcomes a test can check: an expected result written with a vague word and no quoted literal leaves
+ * the wording to the implementation, and a transition back to its own state that changes nothing hides
+ * an ignored event behind a transition (it then takes part in races and coverage it should not)
+ */
+export function checkOutcomes(model: Model): Finding[] {
+  const findings: Finding[] = [];
+  const vague = (at: string, texts: string[]) => {
+    for (const text of texts) {
+      if (hasLiteral(text) || findPendingMarker(text) !== undefined) continue;
+      const word = outcomeWords("vague").find((w) => mentionsWord(text.toLowerCase(), w));
+      if (word === undefined) continue;
+      findings.push({
+        level: "warn",
+        check: "outcomes",
+        message: `${at}: "${text}" leaves the result to the implementation ("${word}"). Write the text the user sees as a quoted literal, or TBD it as a question`,
+      });
+    }
+  };
+  (model.ir.transitions ?? []).forEach((t, i) => vague(`transitions[${i}]`, outcomeTexts(t.outcome)));
+  (model.ir.races ?? []).forEach((r, i) => vague(`races[${r.declaration ?? i}]`, outcomeTexts(r.outcome)));
+  (model.ir.rules ?? []).forEach((rule) => {
+    (rule.cases ?? []).forEach((c, i) => vague(`rules[${rule.id}].cases[${i}]`, typeof c.expected === "string" ? [c.expected] : []));
+  });
+  (model.ir.scenarios ?? []).forEach((sc) => {
+    vague(`scenarios[${sc.id}].then`, (sc.then ?? []).filter((t): t is string => typeof t === "string"));
+  });
+  if (model.hasStateMachine) {
+    for (const c of transitionCells(model)) {
+      if (c.to !== c.from) continue;
+      const texts = outcomeTexts(c.outcome).filter((t) => t !== "");
+      if (texts.length === 0 || !texts.every((t) => outcomeWords("unchanged").some((w) => mentionsWord(t.toLowerCase(), w)))) continue;
+      findings.push({
+        level: "warn",
+        check: "outcomes",
+        message:
+          `${c.from} × ${c.on} → ${c.to}: returns to its own state and its outcome says nothing changes. ` +
+          "Declare it ignored: true with a reason, so it is not a transition that races and coverage count",
+      });
+    }
+  }
+  return findings;
+}
+
 export function runChecks(model: Model, options: CheckOptions = {}): Finding[] {
   const findings: Finding[] = [];
   findings.push(...checkPending(model));
@@ -703,6 +776,7 @@ export function runChecks(model: Model, options: CheckOptions = {}): Finding[] {
   findings.push(...checkRuleKinds(model));
   findings.push(...checkRegion(model));
   findings.push(...checkServer(model));
+  findings.push(...checkOutcomes(model));
   if (model.hasStateMachine) {
     findings.push(...checkDeterminism(model));
     findings.push(...checkExhaustiveness(model));

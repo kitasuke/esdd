@@ -446,6 +446,31 @@ function walkedCells(model: Model, path: string[]): string[] {
   return cells;
 }
 
+/**
+ * Transition pairs (1-switch coverage): a bug that shows only when one transition follows another
+ * (state the first leaves behind that the second reads) is missed by tests that confirm each
+ * transition on its own. A pair is confirmed when a Green scenario walks both, one right after the other
+ */
+export function pairCoverage(model: Model, rows: TraceRow[]): PairCoverage | undefined {
+  if (!model.hasStateMachine) return undefined;
+  const transitions = [...model.cells.values()].map((l) => l[0]!).filter((c) => !c.impossible && !model.states.get(c.from)?.terminal);
+  const pairId = (a: string, b: string) => `${a} → ${b}`;
+  const all = transitions.flatMap((a) =>
+    transitions.filter((b) => b.from === a.to).map((b) => pairId(transitionNodeId(a.from, a.on), transitionNodeId(b.from, b.on))),
+  );
+  const green = new Set(rows.filter((r) => r.kind === "scenario" && r.verdict === "Green").map((r) => r.node));
+  const walked = new Set<string>();
+  for (const sc of model.ir.scenarios ?? []) {
+    if (!green.has(sc.id)) continue;
+    const ids = walkedCells(model, sc.path ?? []).map((k) => {
+      const c = model.cells.get(k)![0]!;
+      return transitionNodeId(c.from, c.on);
+    });
+    for (let i = 1; i < ids.length; i++) walked.add(pairId(ids[i - 1]!, ids[i]!));
+  }
+  return { all, confirmed: all.filter((p) => walked.has(p)) };
+}
+
 function toArray(v: string | string[] | undefined): string[] {
   if (v === undefined) return [];
   return Array.isArray(v) ? v : [v];
@@ -647,6 +672,15 @@ export function extractTags(
 export interface TraceResult {
   rows: TraceRow[];
   findings: Finding[];
+  /** Two transitions in a row, and which of them a passing scenario walked (states mode only) */
+  pairs?: PairCoverage;
+}
+
+export interface PairCoverage {
+  /** Every pair of transitions where the second leaves the state the first enters (`T-A-x → T-B-y`) */
+  all: string[];
+  /** The pairs a Green scenario walks one right after the other */
+  confirmed: string[];
 }
 
 const STATUS_RANK: Record<TestStatus, number> = { Green: 2, Red: 1, Skip: 0 };
@@ -1000,7 +1034,18 @@ export function runTrace(
     }
     rows.push(row);
   }
-  return { rows, findings };
+  const pairs = pairCoverage(model, rows);
+  const unconfirmed = pairs?.all.filter((p) => !pairs.confirmed.includes(p)) ?? [];
+  if (unconfirmed.length > 0) {
+    findings.push({
+      level: "warn",
+      check: "trace-pairs",
+      message:
+        `${pairs!.confirmed.length}/${pairs!.all.length} transition pairs are walked in a row by a passing scenario. ` +
+        `Not walked: ${unconfirmed.join(", ")} (a scenario whose path takes the two in a row confirms one)`,
+    });
+  }
+  return { rows, findings, ...(pairs ? { pairs } : {}) };
 }
 
 // ---- output ----
@@ -1045,6 +1090,10 @@ export function formatTraceTable(rows: TraceRow[]): string {
 export function formatNc(r: TraceRow): string {
   if (r.nc === undefined) return "";
   return r.nc === "missing" ? "**missing**" : r.nc;
+}
+
+export function pairSummary(pairs: PairCoverage): string {
+  return `transition pairs: ${pairs.confirmed.length}/${pairs.all.length} walked in a row by a passing scenario`;
 }
 
 export function traceSummary(rows: TraceRow[]): string {

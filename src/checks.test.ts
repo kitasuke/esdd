@@ -831,3 +831,66 @@ rules:
     ]);
   });
 });
+
+describe("outcomes", () => {
+  const outcomesOf = (src: string) => check(src).filter((f) => f.check === "outcomes");
+  const withRefresh = (outcome: string) =>
+    MINIMAL.replace(
+      "events:\n  - { id: go, actor: operator }",
+      "events:\n  - { id: go, actor: operator }\n  - { id: refresh, actor: operator }",
+    ).replace(
+      "scenarios:",
+      `  - from: A
+    on: refresh
+    to: A
+    outcome: ["${outcome}"]
+scenarios:`,
+    );
+
+  it("warns on an outcome with a vague word and no quoted literal", () => {
+    const src = MINIMAL.replace('outcome: ["reaches B"]', 'outcome: ["shows an appropriate error"]');
+    expect(outcomesOf(src).map((f) => [f.level, f.message])).toEqual([
+      ["warn", expect.stringContaining('transitions[0]: "shows an appropriate error" leaves the result to the implementation ("appropriate")')],
+    ]);
+  });
+
+  it("accepts a vague word next to a quoted literal, or a pending marker", () => {
+    const quoted = MINIMAL.replace('outcome: ["reaches B"]', `outcome: ['shows the error message "Try again later"']`);
+    const pending = MINIMAL.replace('outcome: ["reaches B"]', 'outcome: ["shows an error TBD(Q1: its text)"]');
+    expect(outcomesOf(quoted)).toEqual([]);
+    expect(outcomesOf(pending)).toEqual([]);
+  });
+
+  it("matches whole words only", () => {
+    const src = MINIMAL.replace('outcome: ["reaches B"]', 'outcome: ["the mishandled order shows B"]');
+    expect(outcomesOf(src)).toEqual([]);
+  });
+
+  it("checks rule case expected and scenario then", () => {
+    const src = MINIMAL.replace(
+      "scenarios:\n  - { id: SC-001, name: happy path, path: [go] }",
+      `scenarios:
+  - { id: SC-001, name: happy path, path: [go], then: ["the order is handled correctly"] }
+rules:
+  - id: RULE-001
+    name: fee
+    cases:
+      - { input: before, expected: "no fee" }
+      - { input: after, expected: "the fee is shown accordingly" }`,
+    );
+    expect(outcomesOf(src).map((f) => f.message)).toEqual([
+      expect.stringContaining("rules[RULE-001].cases[1]"),
+      expect.stringContaining("scenarios[SC-001].then"),
+    ]);
+  });
+
+  it("warns on a transition to its own state whose outcome says nothing changes", () => {
+    expect(outcomesOf(withRefresh("nothing changes")).map((f) => f.message)).toEqual([
+      expect.stringContaining("A × refresh → A: returns to its own state and its outcome says nothing changes. Declare it ignored: true"),
+    ]);
+  });
+
+  it("accepts a transition to its own state that changes what is shown", () => {
+    expect(outcomesOf(withRefresh('the list shows \\"Updated just now\\"'))).toEqual([]);
+  });
+});
