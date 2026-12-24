@@ -45,7 +45,7 @@ source:
   spec: https://example.com/specs/order-cancel
   version: "2026-10-20T09:00:00Z" # the spec version that was approved
   approval:
-    approved_by: <approver> # the spec owner; not the person who produced the IR
+    approved_by: <approver> # the IR's owner; may be the person who produced the IR
     approved_at: "2026-10-21"
     record: https://example.com/issues/123#comment-456 # where the approval itself lives
     assumptions_accepted: [W1, W4, W7] # the assumptions this approval accepts (if any)
@@ -57,8 +57,11 @@ An IR converted from more than one source (a PRD and its design docs) lists the 
 
 Approval requires the same conditions as a passing review — no errors, no pending
 markers (every must-ask question answered, and the answer reflected in the IR) — plus an
-explicit approval by the spec owner. The approver must be a designated spec owner and
-must not be the person who produced the IR.
+explicit approval by the IR's owner. The IR is owned by whoever answers for the product's
+behavior in tests (for example a QA team), not by the spec's author: the approver must be a
+designated IR owner and may be the person who produced the IR. The spec owner's part comes
+before approval: they answer the must-ask questions of the review rounds, and the answers are
+recorded in `questions[].answer`.
 Assumptions may remain: approving the IR accepts them, and `assumptions_accepted` must name
 exactly the assumptions the IR declares ([pipeline.md](pipeline.md#accept-by-default)).
 Note-tier questions do not block approval; keep them in the report and the change
@@ -134,7 +137,7 @@ however small, needs a new approval. Two rules keep the hash meaningful:
 Count an approval only if all of these hold:
 
 - it names the hash, and that hash matches the approval request
-- the approver is one of the designated approvers and not the operator who produced the IR
+- the approver is one of the designated approvers (an IR owner, who may also have produced the IR)
 - it was posted after the request it answers ([above](#what-the-approver-reads))
 - the spec, and every source in `source.sources`, is still at the version the IR was converted from
 
