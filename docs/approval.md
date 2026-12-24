@@ -45,7 +45,7 @@ source:
   spec: https://example.com/specs/order-cancel
   version: "2026-10-20T09:00:00Z" # the spec version that was approved
   approval:
-    approved_by: <approver> # the IR's owner; may be the person who produced the IR
+    approved_by: <approver> # a designated approver; by default not the person who produced the IR
     approved_at: "2026-10-21"
     record: https://example.com/issues/123#comment-456 # where the approval itself lives
     assumptions_accepted: [W1, W4, W7] # the assumptions this approval accepts (if any)
@@ -57,11 +57,16 @@ An IR converted from more than one source (a PRD and its design docs) lists the 
 
 Approval requires the same conditions as a passing review — no errors, no pending
 markers (every must-ask question answered, and the answer reflected in the IR) — plus an
-explicit approval by the IR's owner. The IR is owned by whoever answers for the product's
-behavior in tests (for example a QA team), not by the spec's author: the approver must be a
-designated IR owner and may be the person who produced the IR. The spec owner's part comes
-before approval: they answer the must-ask questions of the review rounds, and the answers are
-recorded in `questions[].answer`.
+explicit approval by a designated approver. By default the approver is the spec owner and is
+not the person who produced the IR: a second reader is what catches a conversion that misread
+the spec.
+
+A team may instead make the IR's owner the approver, for example while one team holds the IRs
+as its test contract before the spec owners take them over. The person who produced the IR may
+then approve it, when both hold: the team says so where approvers are designated, and every
+must-ask question went to the spec owner, or the change description names each one the approver
+answered instead. The spec owner's reading then happens in the answers, not in the approval, so
+a question nobody asked them is a decision they never saw.
 Assumptions may remain: approving the IR accepts them, and `assumptions_accepted` must name
 exactly the assumptions the IR declares ([pipeline.md](pipeline.md#accept-by-default)).
 Note-tier questions do not block approval; keep them in the report and the change
@@ -137,7 +142,8 @@ however small, needs a new approval. Two rules keep the hash meaningful:
 Count an approval only if all of these hold:
 
 - it names the hash, and that hash matches the approval request
-- the approver is one of the designated approvers (an IR owner, who may also have produced the IR)
+- the approver is one of the designated approvers, and not the operator who produced the IR unless
+  the team lets the IR's owner approve ([above](#the-approval-record))
 - it was posted after the request it answers ([above](#what-the-approver-reads))
 - the spec, and every source in `source.sources`, is still at the version the IR was converted from
 
